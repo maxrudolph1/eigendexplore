@@ -146,6 +146,11 @@ Add `--record` to an RL run to save scheduled 30-second state captures and rende
 
 Videos appear as `recordings/step_<epoch>.mp4` in the run directory (epoch 0 for `play`). Re-render a capture with `action-bench render <capture-dir> --installation <installation.json> --output out.mp4`. For SPIDER, `--record` saves each episode's video.
 
+## Research logbooks
+
+- [Agent logbook](docs/agent_logbook.md) records substantive implementation and research work.
+- [Experiment logbook](docs/experiment_logbook.md) records studies explicitly designated as experiments.
+
 ## Repository layout
 
 | Path | Contents |

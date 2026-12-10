@@ -8,6 +8,14 @@ This file holds the shared project instructions for every collaborator and codin
 
 Machine-specific notes go in a gitignored `AGENTS.local.md` beside this file (or a symlink to a private file): storage roots, interpreter paths, GPU etiquette, runs, and installation records. At session start, agents read `AGENTS.local.md` when it exists, plus any files it says to read. Never put machine-specific absolute paths in tracked files. Benchmark commands receive paths through CLI arguments and installation records; runtime code does not read these notes.
 
+## Research documentation
+
+- Record substantive agent work in [the agent logbook](docs/agent_logbook.md). When asked to update the logbooks, check the recent conversation, repository changes, commits, and saved artifacts. Add entries to [the experiment logbook](docs/experiment_logbook.md) only when the user explicitly asks to log work as an experiment, including during setup and backfill. Logbook maintenance does not authorize new runs.
+- Keep each logbook and its table of contents newest first. Use permanent, independently sequential IDs (`A001` for agent tasks and `E001` for experiments) and explicit stable anchors. Include the ID, title, date, time, and numeric UTC offset in entry headings. Use the user's timezone when known and UTC otherwise.
+- Open each entry with one sentence summarizing the task or finding. Record the actual status, evidence, configuration, reproduction commands, limitations, and outcomes. Label historical reconstructions with the source and backfill date. Treat commit timestamps as recording milestones. Preserve earlier findings and use dated corrections or status updates. Cross-link related entries and avoid duplicates.
+- Embed a representative plot in each experiment entry when available, using a relative Markdown image link with meaningful alt text and a short interpretation. State when no plot is available. Include negative results and link to supporting inputs, checkpoints, and reproduction commands when available. Put longer methods, analyses, and result tables in companion files under `docs/`.
+- Check links, images, unique IDs and anchors, and table-of-contents coverage after editing.
+
 ## Public scope
 
 - DeXtreme and SimToolReal expose exactly six methods, the paper's arms: `joint_absolute` (Joint-Space), `eigendexplore`, `eigen_absolute` (Eigen-Space), `joint_absolute_eigen_residual` (Eigen-Residual), and the appendix `joint_delta` and `eigen_delta_joint_delta`. Variants that no paper result uses are not shipped as benchmark methods. The one exception is the standalone package's opt-in correlated Eigen noise (`correlation`, default 0), offered for custom environments only.
