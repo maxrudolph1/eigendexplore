@@ -33,6 +33,7 @@ log_prob = distribution.log_prob(actions)
 - Actions are absolute joint targets normalized to [-1, 1], in `load_hand_layout("allegro_right").joint_names` order. For another order or extra wrist/arm channels, pass `action_joint_names=`. For other units, pass `coordinate_scale=` (physical units per action unit, one entry per action).
 - Packaged hands: Allegro, Inspire, Schunk, Sharpa, Wuji, XHand. For another hand, install only `./packages/eigendexplore` and use your own PCA: `EigenDExplore.from_pca(components, component_std, rank=k, coordinate_scale=...)`.
 - To build a basis from your own human hand data (MANO keypoints or EgoSuite → robot joints → PCA), see [docs/retargeting.md](docs/retargeting.md).
+- For the 6 Hz EgoStand split shared by Allegro diffusion training and the PCA baseline, see [the research workflow](research/diffusion_bc/README.md).
 
 ### Correlated Eigen noise
 

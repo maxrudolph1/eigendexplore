@@ -10,6 +10,8 @@ AGENTS.local.md
 .vscode/
 
 # Generated research data and outputs stay outside the checkout.
-/artifacts/
+/artifacts
+/pilot
+/mano_v1_2.zip
 /datasets/
 /runs/

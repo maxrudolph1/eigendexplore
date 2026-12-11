@@ -4,11 +4,74 @@ This log records substantive work on the benchmark and related research. Timesta
 
 ## Table of contents
 
+- [A010 — Adopt the upstream 6 Hz pipeline and training-only PCA](#a010)
+- [A009 — Check upstream retargeting on cached MANO fits](#a009)
+- [A008 — Review upstream Allegro retargeting](#a008)
+- [A007 — Resume both diffusion policies to 100,000 steps](#a007)
+- [A006 — Compare full EgoStand diffusion BC runs](#a006)
 - [A005 — Set up repository documentation conventions](#a005)
 - [A004 — Train joint-pose diffusion BC with DPPO backbones](#a004)
 - [A003 — Launch full EgoStand retargeting](#a003)
 - [A002 — Fit and validate the first Allegro trajectories](#a002)
 - [A001 — Start the EgoSuite-to-Allegro workflow](#a001)
+
+<a id="a010"></a>
+
+## A010 — 2026-12-11 14:20:19 -0600 — Adopt the upstream 6 Hz pipeline and training-only PCA
+
+Merged upstream `a89b5f9` and connected fresh EgoStand MANO fits and Allegro trajectories to both diffusion backbones and a shared posture PCA baseline.
+
+**Workflow**. Follow the [reproduction commands](../research/diffusion_bc/README.md#build-the-shared-6-hz-dataset). The adapter supplies extracted Parquet and quality files to the upstream reader. It preserves source times and 6 Hz ticks. Both sides stay in one UUID partition. The loader validates joint limits and segment lengths before making windows. The upstream fitter receives the training directory only. The previous local solver and its launch scripts were archived outside the checkout. See [A008](#a008) and [A009](#a009) for the mapping and cadence changes.
+
+**Checks**. Seed 42 reproduced all 408 episode assignments from [A006](#a006). All source and sidecar frame counts matched. For a CPU check, pass one `--episode` per UUID for `07002087-8969-4b3a-adb1-1d207f3fab2f`, `a6c58b69-b533-4193-b076-00978aa95240` and `b76d4a5c-4f60-4042-a3ea-5f059f52c321`. Fresh MANO fits and 4,000-step retargeting produced 134 training and 80 validation hand frames. The first five components explained 91.25% of training variance. Full-rank held-out reconstruction RMSE was below 1e-6 rad. The custom basis loaded for both sides. Each backbone ran with `--steps 1 --batch 4 --eval-count 4` on 86 training and 56 validation windows. The trajectory comparison rendered 24 frames. Both CPU examples passed. The [DeXtreme smoke run](dextreme.md#run) with the packaged Allegro EigenDExplore basis, seed 101 and `--num-envs 1024 --max-epochs 2` completed and saved a checkpoint.
+
+**Scope**. This checks integration on three episodes. The full dataset, basis and policies still require a fresh run. Reconstruction measures posture compression and cannot establish forecasting accuracy.
+
+<a id="a009"></a>
+
+## A009 — 2026-12-11 14:09:29 -0600 — Check upstream retargeting on cached MANO fits
+
+The [A008](#a008) solver accepted both pilot fits and returned finite, in-limit targets with the same 16 joint names in order.
+
+For reproduction, load the four upstream modules from `git show a89b5f9:src/action_bench/retargeting/<module>.py` and the Allegro recipe at that revision. For each of `pilot/{kettle-right,sticker-left}-fit.npz`, select nearest timestamps to `np.arange(t[0], t[-1], 1/6)`, rebuild with `canonical_keypoints(mano_layer(models, side), pose, shape[None], side)` from saved MANO parameters and call `Retargeter(recipe)(inputs)` on CPU with 4,000 steps. Compare against the corresponding trajectory qpos at those indices.
+
+Mean absolute joint differences were 0.268 and 0.266 rad respectively over 15 frames each. Sampling cadence and objective both changed. This checks compatibility only. The [A006](#a006) loader needs separate sampling ticks and source indices for downsampled input. No outputs saved or training performed.
+
+<a id="a008"></a>
+
+## A008 — 2026-12-11 14:07:03 -0600 — Review upstream Allegro retargeting
+
+The [upstream recipe](https://github.com/hgupt3/eigendexplore/blob/a89b5f93ed5ffa3bb0e5ade3eccfa0214e8ea8bb/src/action_bench/assets/allegro/retarget.json) uses the human pinky for Allegro’s outer finger, while [A002](#a002) uses the ring finger.
+
+Compared `git diff 895edbd...a89b5f9` with local `research/egosuite_allegro/pipeline.py` and the [A006](#a006) training loader. Upstream samples at 6 Hz and penalizes joint changes with a Huber loss. The local workflow fits at source cadence, projects velocities to 9 rad/s, then samples training windows at 10 Hz. Pilot and full-run sample archives contain 45-D MANO poses, ten shape parameters and timestamps. These support a matched comparison via upstream `canonical_keypoints` without repeating MANO optimization. Review only. No merge, retargeting or policy evaluation performed.
+
+<a id="a007"></a>
+
+## A007 — 2026-12-10 10:05:17 -0600 — Resume both diffusion policies to 100,000 steps
+
+Submitted checkpoint-resumed continuation jobs for both full-data diffusion BC policies to reach 100,000 total optimizer steps.
+
+**Configuration**. Continuations restore the model, EMA, optimizer, and sampling RNG states at step 10,000 and retain the original manifest, hyperparameters, and evaluation split. The new `diffusion-bc/full-100k/` run directory preserves the prior `full/` outputs. Verified that both checkpoint configurations match the current training files and full manifest. See [A006](#a006) for the 10,000-step comparison.
+
+**Jobs**. U-Net `146259` and DPPO MLP `146261` use two CPUs and 4 GiB each. W&B sync jobs `146260` and `146262` depend on their respective training jobs. Job `146263` depends on both models and renders held-out trajectory comparisons. The commands are in local `research/diffusion_bc/continue.slurm`.
+
+<a id="a006"></a>
+
+## A006 — 2026-12-10 09:57:44 -06:00 — Compare full EgoStand diffusion BC runs
+
+Verified full-data training for the U-Net and DPPO MLP and synchronized the recorded loss and validation metrics to W&B.
+
+**Evidence**. The retargeting audit covered 408 source recordings and all 1,479 expected valid segments. It flagged 9,790 hand frames for quality exclusion. Both models trained for 10,000 optimizer steps on the same split with 844,492 training windows and 111,239 validation windows. Evaluation sampled 256 held-out windows.
+
+| Model | Training noise MSE, final interval | Held-out trajectory MAE, previous targets | Held-out trajectory MAE, pose only |
+| --- | ---: | ---: | ---: |
+| U-Net | 0.090 | 0.176 rad | 0.176 rad |
+| DPPO MLP | 0.183 | 0.237 rad | 0.235 rad |
+| Hold last pose | | 0.139 rad | 0.139 rad |
+
+**Deliverables**. W&B has 20 recorded training-loss points per run at the original optimizer steps. The trajectory viewer compares both EMA policies with the reference for three held-out motion quantiles. Local reproduction commands are in `research/diffusion_bc/README.md`.
+
+**Limitations**. The U-Net predicts held-out trajectories more accurately than the MLP, while the hold-last baseline has the lowest aggregate MAE. Previous-target conditioning makes little difference on this evaluation. The trajectories are offline kinematic predictions, and the clips illustrate different motion magnitudes.
 
 <a id="a005"></a>
 

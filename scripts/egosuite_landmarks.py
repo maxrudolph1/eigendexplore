@@ -18,8 +18,6 @@ from pathlib import Path
 
 import numpy as np
 import pyarrow.parquet as pq
-from mcap.reader import make_reader
-from mcap_protobuf.decoder import DecoderFactory
 from scipy.spatial.transform import Rotation
 
 SIDES = ("left", "right")
@@ -30,6 +28,10 @@ BAD_FRAME_TOPIC = "/annotation/bad_frame/pose/hand"
 def read_lerobot(base: Path) -> dict | None:
     """Per side: seconds (N,), positions (N, 21, 3), wrist quaternion (N, 4) wxyz, bad (N,)."""
     parquets = sorted(base.glob("data/chunk-*/file-*.parquet"))
+    return read_parquets(parquets, base / "bad_frame_ratio.json")
+
+
+def read_parquets(parquets: list[Path], quality: Path) -> dict | None:
     columns = ["timestamp", "frame_index"] + [
         f"observation.state.hand_{side}_world{suffix}" for side in SIDES for suffix in ("", "_rotation")
     ]
@@ -40,8 +42,8 @@ def read_lerobot(base: Path) -> dict | None:
     seconds = np.concatenate([t["timestamp"].to_numpy() for t in tables]).astype(np.float64)
     frame_index = np.concatenate([t["frame_index"].to_numpy() for t in tables])
     bad = {side: set() for side in SIDES}
-    if (base / "bad_frame_ratio.json").is_file():
-        for item in json.loads((base / "bad_frame_ratio.json").read_text()).get("hand_bad_frame_details", ()):
+    if quality.is_file():
+        for item in json.loads(quality.read_text()).get("hand_bad_frame_details", ()):
             for side in SIDES:
                 if item.get(f"{side}_bad_reason") is not None:
                     bad[side].add(int(item["frame"]))
@@ -58,6 +60,9 @@ def read_lerobot(base: Path) -> dict | None:
 
 def read_mcap(path: Path) -> dict | None:
     """Same arrays as read_lerobot, from the /pose/{side}_hand channels (seconds from the first pose)."""
+    from mcap.reader import make_reader
+    from mcap_protobuf.decoder import DecoderFactory
+
     topics = {f"/pose/{side}_hand": side for side in SIDES}
     stamps, poses = {side: [] for side in SIDES}, {side: [] for side in SIDES}
     bad = {side: set() for side in SIDES}
@@ -98,7 +103,7 @@ def nearest_ticks(seconds: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return ticks[close], nearest[close]
 
 
-def landmarks(sides: dict) -> dict[str, np.ndarray]:
+def landmarks(sides: dict, *, keep_source_times: bool = False) -> dict[str, np.ndarray]:
     values = {}
     for side, (seconds, positions, wrist_quaternion, bad) in sides.items():
         ticks, nearest = nearest_ticks(seconds)
@@ -112,6 +117,8 @@ def landmarks(sides: dict) -> dict[str, np.ndarray]:
         local[:, 0] = 0.0
         values[f"{side}_keypoints"] = local.astype(np.float32)
         values[f"{side}_ticks"] = ticks[valid]
+        if keep_source_times:
+            values[f"{side}_source_seconds"] = seconds[nearest[valid]]
     return values
 
 
