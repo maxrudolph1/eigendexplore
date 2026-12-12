@@ -4,6 +4,11 @@ This log records substantive work on the benchmark and related research. Timesta
 
 ## Table of contents
 
+- [A015 — Align DeXtreme BC prediction and execution with DPPO Transport](#a015)
+- [A014 — Replace the DeXtreme jobs with synchronized DPPO and larger batches](#a014)
+- [A013 — Diagnose DeXtreme DPPO throughput and unsynchronized updates](#a013)
+- [A012 — Open task to reconcile demonstration and control frequencies](#a012)
+- [A011 — Replace the interrupted DeXtreme sweep and resume 6 Hz fitting](#a011)
 - [A010 — Adopt the upstream 6 Hz pipeline and training-only PCA](#a010)
 - [A009 — Check upstream retargeting on cached MANO fits](#a009)
 - [A008 — Review upstream Allegro retargeting](#a008)
@@ -14,6 +19,64 @@ This log records substantive work on the benchmark and related research. Timesta
 - [A003 — Launch full EgoStand retargeting](#a003)
 - [A002 — Fit and validate the first Allegro trajectories](#a002)
 - [A001 — Start the EgoSuite-to-Allegro workflow](#a001)
+
+<a id="a015"></a>
+
+## A015 — 2026-12-12 12:00:37 -0600 — Align DeXtreme BC prediction and execution with DPPO Transport
+
+The DeXtreme BC sweep now uses DPPO Transport horizons, predicting and executing eight MLP targets or predicting 16 U-Net targets and executing the first eight.
+
+**Timing and resets**. Each 10 Hz target spans three 30 Hz control ticks. The collector replans after 24 ticks (0.8 s), sums rewards through the first terminal or timeout and masks unused targets in the likelihood. Reset lanes receive zero normalized commands until the next decision. Metrics include these simulator ticks. The U-Net reuses the eight-target temporal convolution weights at length 16. It has no 16-target pretraining result. The adapter records both horizons in `bc_model.json`.
+
+**Status**. Replaced all eight pending tasks of array 148498 with array 148508. Each task retains 65,536 environments, seed 101 and the 24-hour training budget. Eight decisions per rollout limit memory for the longer chains. The synchronized scratch run 148497 and separate 6 Hz pipeline are unchanged.
+
+**Checks**. In local artifact directory `dppo-chunks-20261212`, `test.py` checks command order, duration and mixed resets, and `mask.py` checks likelihood masking and gradients. All eight mock combinations completed two iterations. The simulator checks `sim-u` (FT20) and `sim-m` (FT5) used 4,096 environments with `--rollout-steps 2 --iterations 2`, each recording 16,384 decisions and 393,216 ticks. The `cap-u.log` FT20 probe completed one 65,536-environment rollout and ten optimizer updates with 2,155 MiB free after collection. No long-run stability or learning conclusion yet. The launch used `bash production/submit.sh` followed by `scontrol release 148508`. Reproduction requires a fresh output directory and logging IDs.
+
+The [DPPO implementation](https://github.com/maxrudolph1/dppo/commit/14b0cf7295751e7fa3db206c53b71d336d63b92c) addresses [A012](#a012) for the 10 Hz checkpoints in [A014](#a014). Deployment of future 6 Hz checkpoints remains open.
+
+<a id="a014"></a>
+
+## A014 — 2026-12-12 11:45:30 -0600 — Replace the DeXtreme jobs with synchronized DPPO and larger batches
+
+The DPPO checkout now addresses the [A013](#a013) gradient synchronization and redundant inference findings while leaving [A012](#a012) action timing open.
+
+Both ranks in CPU tests matched after each of six updates. The original and optimized samplers produced identical chains on all eight CPU test cases. The collector executes the first of eight targets at each control tick. The standard DPPO trainer uses task-specific action counts. Neither the 6 Hz pipeline nor the four-GPU job was changed. DPPO agent log A020 records the implementation and checks.
+
+**Replacement jobs**. Preserved the old checkpoints and metrics, cancelled job 145867 and array 148452, and started fresh from seed 101. Baseline 148497 verified identical actor and critic parameters across all eight ranks after the first optimizer step. The first iteration recorded 8,388,608 steps in 141.42 seconds (59,318 aggregate steps per second, including first-iteration startup). Sweep 148498 has eight tasks (MLP and U-Net, 5/10/15/20 trainable steps) pending on priority. Each GPU uses 65,536 environments, the largest tested power of two. The baseline has 524,288 total environments and a 258,000-second training budget within the three-day allocation. The sweep retains 86,400 seconds of training per task with an hour of scheduling overhead reserved for startup and shutdown.
+
+**Evidence and reproduction**. In local artifact directory `dppo-performance-20261212`, `m64/metrics.jsonl` records 1,048,576 steps in 130.86 seconds on one A40 at FT20. The FT20 U-Net probe in `u64.log` completed a 16-tick rollout and ten Adam updates, with 13,345 MiB free after rollout. This does not establish an exact memory ceiling or sustained throughput. For reproduction use the frozen source and inputs under `production/` with a fresh output directory and distinct logging IDs. The original launch commands were `bash submit.sh baseline` and `bash submit.sh sweep`, followed by `scontrol release` on each returned ID after validation.
+
+<a id="a013"></a>
+
+## A013 — 2026-12-12 11:07:29 -0600 — Diagnose DeXtreme DPPO throughput and unsynchronized updates
+
+The [A011](#a011) sweep repeats diffusion inference every control step, and the separate eight-GPU job aggregates metrics across independently trained policies.
+
+**Observed**. Around 11:06 local time, array 148452 tasks 0 and 1 averaged 341 and 1,136 environment steps/s (U-Net and MLP, five fine-tuned steps), compared with 335 and 1,092 before interruption. Job 145867 averaged 18,619 aggregate steps/s, 2,327 per rank. Reproduce from each run with `tail -1 train/metrics.jsonl | jq '.environment_steps / .elapsed_seconds'`. An 18-second sample with `nvidia-smi --query-gpu=utilization.gpu,memory.used,power.draw --format=csv -l 1` averaged 32%, 24% and 36% GPU utilization respectively. No stage timings are available.
+
+**Sweep**. In the frozen DPPO source, `env/egostand_bc.py` samples history every third tick, but `env/dexterous_dppo.py:collect` executes only the first of eight predictions before replanning (see [A012](#a012)). Each 128-environment batch requires 20 sequential denoising steps. In `model/diffusion/diffusion_vpg.py:p_mean_var` five steps also run the fine-tuned actor and overwrite the base output. Log probabilities repeat actor work. Both trainers construct discounts in a Python loop over CUDA indices in `model/diffusion/diffusion_ppo.py:loss` despite gamma 1. This processes 10,240 scalars per sweep iteration and 65,536 per rank per eight-GPU iteration. Profile before attributing exact costs.
+
+**Correctness**. In the frozen `joint-72h-gpu-series-20261209/source/env/dexterous_dppo.py`, lines 231–237 define gradient averaging but training proceeds from backward through clipping to optimizer step without calling it. Each rank has its own seed. Statistics are reduced, only rank zero saves, and its policy sees one eighth of reported transitions. Treat the eight-GPU curve as pooled results. Verify matching weights across ranks after an update before using a future run as shared-policy evidence. No jobs or training settings changed.
+
+<a id="a012"></a>
+
+## A012 — 2026-12-12 10:26:20 -0600 — Open task to reconcile demonstration and control frequencies
+
+Before comparing the [A011](#a011) diffusion policies, verify how the rollout code maps demonstration time to DeXtreme’s 30 Hz control loop.
+
+The current sweep uses 10 Hz checkpoints and the new pipeline uses 6 Hz demonstrations. One demonstration interval corresponds to three or five control ticks, respectively. Eight future targets cover 0.80 s or 1.33 s. EigenDExplore uses 6 Hz samples to fit a posture basis, which does not prescribe action timing.
+
+**Open** — Trace observation history, previous targets, action execution and replanning against simulator timestamps. Decide how to preserve the intended timing and verify it on a recorded rollout. Document the effective horizons in seconds for each comparison. No timing or run settings changed.
+
+<a id="a011"></a>
+
+## A011 — 2026-12-12 09:50:02 -0600 — Replace the interrupted DeXtreme sweep and resume 6 Hz fitting
+
+Replaced the two-node sweep allocation with one GPU per task and resumed the [A010](#a010) workflow on the expanded 1,960-episode dataset.
+
+**Sweep**. Array 146345 had three interrupted runs with about seven hours each and five unstarted tasks. Preserved all outputs and cancelled the pending retries. The frozen DPPO trainer at `b97707b` has no resume flag. Array 148452 starts fresh from the original BC checkpoints with separate W&B IDs ending in `-r20261212`. It pairs U-Net and MLP with 5, 10, 15 or 20 fine-tuned steps out of 20, seed 101, 128 environments and 86,400 training seconds. Slurm confirmed eight pending tasks with one node each. To reproduce in a fresh copy of `dextreme-dppo-10k/denoising-sweep-24h-restart-20261212` with unique logging IDs, use `sbatch --no-requeue -N1 -n1 -c2 --mem=8G --gres=gpu:1 --exclude="$incompatible_nodes" --array=0-7 -t 1-00:30:00 "$out/sweep.sbatch" "$dataset" "$out"`. Exclude hosts incompatible with PySDF.
+
+**6 Hz**. All landmark paths matched the seed-42 split at dataset revision `4080bd9`. In the local `egodemo-4080bd9-6hz` directory, `bash restart-20261212.sh` under GPU allocation 147754 reused 1,212 completed MANO archives. The count reached 1,218 after restart. The wrapper runs `mano.sh` then `launch.sh`. Allegro retargeting, training-only PCA, both 10,000-step policies and reporting remain downstream. Check `logs/mano.log` and `logs/pipeline.log` for progress.
 
 <a id="a010"></a>
 
@@ -69,7 +132,7 @@ Verified full-data training for the U-Net and DPPO MLP and synchronized the reco
 | DPPO MLP | 0.183 | 0.237 rad | 0.235 rad |
 | Hold last pose | | 0.139 rad | 0.139 rad |
 
-**Deliverables**. W&B has 20 recorded training-loss points per run at the original optimizer steps. The trajectory viewer compares both EMA policies with the reference for three held-out motion quantiles. Local reproduction commands are in `research/diffusion_bc/README.md`.
+**Deliverables**. W&B has 20 recorded training-loss points per run at the original optimizer steps. The trajectory viewer compares both EMA policies with the reference for three held-out motion quantiles. Local reproduction commands are in `research/diffusion_bc/README.md`. [U-Net metrics](https://forge.coreweave.com/wandb/maxrudolph/eigendexplore-diffusion-bc/runs/egostand-unet-ec4f6b0d3b8c) · [MLP metrics](https://forge.coreweave.com/wandb/maxrudolph/eigendexplore-diffusion-bc/runs/egostand-dppo_mlp-1f53cb9e9d66)
 
 **Limitations**. The U-Net predicts held-out trajectories more accurately than the MLP, while the hold-last baseline has the lowest aggregate MAE. Previous-target conditioning makes little difference on this evaluation. The trajectories are offline kinematic predictions, and the clips illustrate different motion magnitudes.
 
