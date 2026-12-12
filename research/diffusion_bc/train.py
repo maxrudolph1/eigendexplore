@@ -13,6 +13,7 @@ import numpy as np
 import torch
 
 from data import load
+from dppo_source import DEFAULT_DPPO, dppo_source
 from policy import Diffusion, PoseDenoiser, add_dppo
 
 
@@ -57,7 +58,7 @@ def evaluate(model, dataset, device, width, seed, count):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--manifest", required=True, type=Path)
-    p.add_argument("--dppo", required=True, type=Path)
+    p.add_argument("--dppo", type=Path, default=DEFAULT_DPPO)
     p.add_argument("--output", required=True, type=Path)
     p.add_argument("--architecture", required=True, choices=("unet", "dppo_mlp"))
     p.add_argument("--history", type=int, default=4)
@@ -76,6 +77,7 @@ def main():
     a = p.parse_args()
     if min(a.history, a.horizon, a.stride, a.denoise, a.steps, a.batch, a.eval_every, a.eval_count, a.threads) < 1 or a.previous < 0:
         p.error("Invalid window, sample rate, or training size")
+    a.dppo = dppo_source(a.dppo)
     add_dppo(a.dppo)
     torch.set_num_threads(a.threads)
     torch.manual_seed(a.seed)

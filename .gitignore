@@ -15,3 +15,15 @@ AGENTS.local.md
 /mano_v1_2.zip
 /datasets/
 /runs/
+
+# Private cluster handoffs and locally licensed inputs.
+/cluster-handoff-*/
+/retarget-6hz.tar
+/rl.tar
+/mano_models/
+MANO_LEFT.pkl
+MANO_RIGHT.pkl
+/isaacgym/
+IsaacGym_Preview_*.tar.gz
+.env
+.netrc

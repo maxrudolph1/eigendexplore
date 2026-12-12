@@ -4,6 +4,8 @@ This log records substantive work on the benchmark and related research. Timesta
 
 ## Table of contents
 
+- [A017 — Prepare a private research handoff and publish upstream notices](#a017)
+- [A016 — Pin DPPO as a research submodule](#a016)
 - [A015 — Align DeXtreme BC prediction and execution with DPPO Transport](#a015)
 - [A014 — Replace the DeXtreme jobs with synchronized DPPO and larger batches](#a014)
 - [A013 — Diagnose DeXtreme DPPO throughput and unsynchronized updates](#a013)
@@ -19,6 +21,26 @@ This log records substantive work on the benchmark and related research. Timesta
 - [A003 — Launch full EgoStand retargeting](#a003)
 - [A002 — Fit and validate the first Allegro trajectories](#a002)
 - [A001 — Start the EgoSuite-to-Allegro workflow](#a001)
+
+<a id="a017"></a>
+
+## A017 — 2026-12-12 13:19:55 -0600 — Prepare a private research handoff and publish upstream notices
+
+Prepared separate private archives for DeXtreme and the ongoing 6 Hz study, with [cluster instructions](cluster-transfer.md) and [third-party notices](../third_party/README.md) alongside the [A016](#a016) DPPO pin.
+
+**Snapshot**. Local directory `cluster-handoff-20261212` contains `rl.tar`, `retarget-6hz.tar` and `SHA256SUMS`. The synchronized baseline checkpoint at iteration 50 represents 419,430,400 environment steps. The export includes its actor weights, both original BC checkpoints and the three- and 65,536-environment bundles. The 6 Hz archive includes 1,960 landmark archives, 1,960 keypoint archives and 1,326 completed joint archives for the seed-42 split. Inputs and licenses requiring controlled access stay outside Git. No jobs moved or cancelled.
+
+**Checks**. Both archives passed `sha256sum -c SHA256SUMS` and all archived NPZ files passed ZIP integrity checks. Both BC checkpoints completed a mock update with three environments and two decisions. The baseline actor did not fit the synthetic observation width. The [real host smoke command](cluster-transfer.md#verify-the-new-gpu-host) completed two updates with that actor on an A40. Full-state DPPO resume, multi-node training and the destination machine remain unverified. Review asset-specific permissions before transfer.
+
+<a id="a016"></a>
+
+## A016 — 2026-12-12 13:14:35 -0600 — Pin DPPO as a research submodule
+
+The [BC tools](../research/diffusion_bc/README.md#run-training) now default to the [A015](#a015) DPPO revision `14b0cf7` at `research/dppo`, with an explicit `--dppo` override for separate checkouts.
+
+**Setup**. Run `git submodule update --init --recursive research/dppo` from the [repository root](../README.md#diffusion-policy-research). The relative URL resolves against the parent remote. Existing jobs retain their source snapshots. Training resume requires the original source hashes and revision, so keep the original checkout for older runs.
+
+**Checks**. A clean checkout of the staged tree fetched the exact commit from GitHub. Both CPU examples passed. On the three-episode [A010](#a010) manifest, run each training command with `--steps 1 --batch 4 --eval-count 4` in a fresh directory. Both recorded the pinned revision. Default-path prediction returned finite arrays of shape (1, 8, 16) for both new checkpoints and both original 10 Hz checkpoints. The visualization CLI accepted the optional path. From the submodule, `python -m script.train_dexterous --task dextreme --installation "$install" --bundle "$eval_bundle" --basis joint --bc-checkpoint "$unet" --bc-source "$repo/research/diffusion_bc" --ft-denoising-steps 5 --rollout-steps 2 --iterations 2 --output "$fresh"` completed on an A40 using the original 10 Hz U-Net and three environments. The local verification directory is `submodule-check-20261212-131311`.
 
 <a id="a015"></a>
 

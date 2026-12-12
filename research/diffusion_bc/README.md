@@ -43,13 +43,14 @@ noise = load_eigendexplore("allegro", basis="path/to/output/basis")
 
 ## Run training
 
-In the retargeting environment install `einops==0.8.1` and `matplotlib`. Set `dppo` to the local DPPO checkout. Use [DPPO](https://github.com/maxrudolph1/dppo) revision `b97707ba7ea689bd6d29cd14af12602c038c05b4`. Checkpoints record that checkout's revision and the hash of the imported model modules.
+In the retargeting environment install `einops==0.8.1` and `matplotlib`. Training, prediction and visualization use the [DPPO submodule](../dppo) by default. Initialize it from the repository root before running these commands. To use a specific external checkout, pass `--dppo PATH`. Checkpoints record the DPPO commit and a hash of the imported model sources.
 
 ```sh
+git submodule update --init --recursive research/dppo
 code=research/diffusion_bc
-"$py" -B "$code/train.py" --manifest "$out/split.json" --dppo "$dppo" \
+"$py" -B "$code/train.py" --manifest "$out/split.json" \
   --output "$out/unet" --architecture unet --steps 5000
-"$py" -B "$code/train.py" --manifest "$out/split.json" --dppo "$dppo" \
+"$py" -B "$code/train.py" --manifest "$out/split.json" \
   --output "$out/dppo_mlp" --architecture dppo_mlp --steps 5000
 "$py" -B "$code/report.py" "$out"
 ```
@@ -61,11 +62,11 @@ Rerun a training command with the same output directory and configuration to res
 Supply an input NPZ with `state [B, 4, 16]`, optional `previous_actions [B, 4, 16]`, and `joint_names` in checkpoint order. Outputs contain `qpos [B, 8, 16]` and `joint_names`.
 
 ```sh
-"$py" -B "$code/predict.py" --checkpoint "$out/unet/best.pt" --dppo "$dppo" \
+"$py" -B "$code/predict.py" --checkpoint "$out/unet/best.pt" \
   --input "$out/context.npz" --output "$out/prediction.npz"
 ```
 
-For later task conditioning, construct `JointPolicy(checkpoint, dppo, task_dim=FEATURES)` and fine-tune the attached denoiser using `cond["task"]` of shape `[B, FEATURES]`. Attaching a fresh task encoder preserves the existing predictions until the encoder is trained. The current project leaves the DPPO training environment and PPO fine-tuning wiring for the follow-up integration.
+For later task conditioning, construct `JointPolicy(checkpoint, task_dim=FEATURES)` and fine-tune the attached denoiser using `cond["task"]` of shape `[B, FEATURES]`. Attaching a fresh task encoder preserves the existing predictions until the encoder is trained. The [DeXtreme fine-tuning guide](../dppo/docs/dexterous-dppo.md) describes the 10 Hz checkpoint adapter. The 6 Hz checkpoints produced here require separate timing support.
 
 ## Review a completed comparison
 
@@ -73,7 +74,7 @@ For optional rendering install `matplotlib`, `imageio-ffmpeg`, `pytorch-kinemati
 
 ```sh
 "$py" -B "$code/visualize_predictions.py" --manifest "$out/split.json" \
-  --run "$out" --dppo "$dppo" --urdf "$urdf" --output "$out/trajectories"
+  --run "$out" --urdf "$urdf" --output "$out/trajectories"
 ```
 
 With the W&B SDK installed and authenticated, upload the recorded training-loss and validation history. The importer uses the checkpoint's original optimizer step numbers and is resumable.

@@ -6,12 +6,13 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from dppo_source import DEFAULT_DPPO, dppo_source
 from policy import Diffusion, PoseDenoiser, add_dppo
 
 
 class JointPolicy:
-    def __init__(self, checkpoint, dppo, device="cpu", task_dim=0):
-        add_dppo(dppo)
+    def __init__(self, checkpoint, dppo=DEFAULT_DPPO, device="cpu", task_dim=0):
+        add_dppo(dppo_source(dppo))
         saved = torch.load(checkpoint, map_location="cpu", weights_only=True)
         self.config = saved["config"]
         self.names = saved["joint_names"]
@@ -48,7 +49,7 @@ class JointPolicy:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint", required=True, type=Path)
-    parser.add_argument("--dppo", required=True, type=Path)
+    parser.add_argument("--dppo", type=Path, default=DEFAULT_DPPO)
     parser.add_argument("--input", required=True, type=Path, help="NPZ with state and optional previous_actions")
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--seed", type=int, default=42)

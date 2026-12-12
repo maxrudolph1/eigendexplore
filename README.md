@@ -148,6 +148,26 @@ Add `--record` to an RL run to save scheduled 30-second state captures and rende
 
 Videos appear as `recordings/step_<epoch>.mp4` in the run directory (epoch 0 for `play`). Re-render a capture with `action-bench render <capture-dir> --installation <installation.json> --output out.mp4`. For SPIDER, `--record` saves each episode's video.
 
+## Diffusion policy research
+
+See the [cluster transfer guide](docs/cluster-transfer.md) for setup, private checkpoints and restart limits, and [third-party notices](third_party/README.md) for licenses and access requirements.
+
+[DPPO](https://github.com/maxrudolph1/dppo) is pinned as a Git submodule in
+`research/dppo`. The [diffusion BC tools](research/diffusion_bc/README.md)
+use it by default. The core package and benchmark examples work without it.
+
+For a new checkout, use `git clone --recurse-submodules`. In an existing
+checkout, run this from the repository root after pulling changes.
+
+```sh
+git submodule update --init --recursive research/dppo
+```
+
+Run DPPO commands from `research/dppo` using its
+[dexterous training guide](research/dppo/docs/dexterous-dppo.md).
+For DPPO changes, commit and push inside the submodule first. Then run
+`git add research/dppo` in this repository and commit the updated pin.
+
 ## Research logbooks
 
 - [Agent logbook](docs/agent_logbook.md) records substantive implementation and research work.

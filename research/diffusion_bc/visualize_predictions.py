@@ -15,6 +15,7 @@ import numpy as np
 import torch
 
 from data import load
+from dppo_source import DEFAULT_DPPO
 from predict import JointPolicy
 
 from robot_mesh import robot_mesh
@@ -76,7 +77,8 @@ def render_meshes(predictions, indices, names, urdf, output, fps):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("manifest", "run", "dppo", "urdf", "output"):
+    parser.add_argument("--dppo", type=Path, default=DEFAULT_DPPO)
+    for name in ("manifest", "run", "urdf", "output"):
         parser.add_argument(f"--{name}", required=True, type=Path)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
