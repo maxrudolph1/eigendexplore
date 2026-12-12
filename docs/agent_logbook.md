@@ -4,6 +4,13 @@ This log records substantive work on the benchmark and related research. Timesta
 
 ## Table of contents
 
+- [A024 — Record the EgoStand and DeXtreme experiment snapshot](#a024)
+- [A023 — Stream the DeXtreme array to W&B](#a023)
+- [A022 — Stage the billion-step DeXtreme comparison](#a022)
+- [A021 — Verify real DeXtreme fine-tuning on three A100s](#a021)
+- [A020 — Integrate 6 Hz DPPO and prepare a DeXtreme pilot](#a020)
+- [A019 — Train three 6 Hz human-data policies and synchronize the DPPO checkout](#a019)
+- [A018 — Reconcile the 408-recording EgoStand preparation with the incoming study](#a018)
 - [A017 — Prepare a private research handoff and publish upstream notices](#a017)
 - [A016 — Pin DPPO as a research submodule](#a016)
 - [A015 — Align DeXtreme BC prediction and execution with DPPO Transport](#a015)
@@ -21,6 +28,97 @@ This log records substantive work on the benchmark and related research. Timesta
 - [A003 — Launch full EgoStand retargeting](#a003)
 - [A002 — Fit and validate the first Allegro trajectories](#a002)
 - [A001 — Start the EgoSuite-to-Allegro workflow](#a001)
+
+<a id="a024"></a>
+
+## A024 — 2026-12-12 17:09:42 -0600 — Record the EgoStand and DeXtreme experiment snapshot
+
+Recorded the completed [pretraining comparison](experiment_logbook.md#e001) and [partial RL sweep](experiment_logbook.md#e002) from checkpoint evaluations, Slurm status and simulator metrics.
+
+Verified contiguous step counts and used the same ten updates for all six active conditions. Saved aggregate learning curves and the [trainer patch](../research/ls6/compare1b-dppo.patch) from the staged run. Four DPPO conditions and both PPO baselines remained queued. See [A023](#a023) for the live histories.
+
+<a id="a023"></a>
+
+## A023 — 2026-12-12 17:02:29 -0600 — Stream the DeXtreme array to W&B
+
+Connected the six running [A022](#a022) conditions to the [dppo project](https://forge.coreweave.com/wandb/maxrudolph/dppo) under group `dex1b-3673609` without restarting training.
+
+The [tracker](../research/ls6/track_1b.py) replays DPPO metrics from iteration one and follows new rows. Compared the six remote histories against the local simulator steps and rewards. The [launcher](../research/ls6/compare1b.sh) starts one logger per condition for the five pending array tasks. Offline checks on both PPO controls verified three epochs each, including the central critic's different frame counter. The sweep has no launcher concurrency limit.
+
+<a id="a022"></a>
+
+## A022 — 2026-12-12 15:32:22 -0600 — Stage the billion-step DeXtreme comparison
+
+Stopped the local 100M comparison after one U-Net update at depth five. Staged the [Slurm array](../research/ls6/compare1b.slurm) and [launcher](../research/ls6/compare1b.sh) for login-node submission. No batch jobs were submitted here.
+
+The ten seed-101 DPPO runs pair the 6 Hz U-Net and MLP with the final 1, 2, 5, 10 or 20 denoising transitions. Each runs 1,018 updates on three GPUs. The eleventh task runs IID and EigenDExplore PPO from scratch on separate GPUs for 20,360 epochs each. All twelve budgets equal 1,000,734,720 simulator steps. The launch dry run checked all twelve configurations. Both [PPO checks](../research/ls6/check_ppo.sh) saved three-epoch checkpoints. See local DPPO log entry A024 for the single-step fix.
+
+<a id="a021"></a>
+
+## A021 — 2026-12-12 15:15:33 -0600 — Verify real DeXtreme fine-tuning on three A100s
+
+Installed and registered Isaac Gym Preview 4 and verified the [A020](#a020) U-Net pilot in the real DeXtreme ADR cube simulator.
+
+**Checks**. Ran [verify.sh](../research/ls6/verify.sh) with the 71,000-step EMA checkpoint, seed 101, five trainable denoising steps and 1,024 environments per GPU. The two short updates completed 491,520 simulator ticks. A separate check used the [pilot configuration](../research/ls6/finetune.slurm) with eight rollout decisions and one iteration, recording 983,040 ticks in 31.44 training seconds. Both runs reported matching actor and critic weights on three ranks. Actor and critic tensors were finite, and all 200 shared pretrained actor tensors changed. The optional FBX importer was unavailable. The URDF task ran without reported PhysX capacity errors.
+
+**Scope**. Both checks started from the same BC checkpoint. Logs and checkpoints are preserved on private storage. See local DPPO log entry A023. No batch job was submitted. These checks establish execution and parameter updates only.
+
+<a id="a020"></a>
+
+## A020 — 2026-12-12 15:05:00 -0600 — Integrate 6 Hz DPPO and prepare a DeXtreme pilot
+
+Applied the [6 Hz changes](../research/ls6/6hz.patch) from [A019](#a019) to the active DPPO worktree at 14b0cf7 and verified the training path with synthetic observations.
+
+**Checks**. All three selected BC models completed two mock updates on CUDA. The U-Net also passed a three-process CPU gradient synchronization check. Checkpoints had finite actor and critic parameters, with changed actor weights. See local DPPO log entry A022 for reproduction.
+
+**Pilot**. The [simulator check](../research/ls6/verify.sh) and [batch script](../research/ls6/finetune.slurm) use three A100s, 1,024 environments per rank, seed 101 and the final five denoising steps. Each decision executes eight targets at five ticks each. The U-Net predicts 16 positions using the eight-target pretrained weights as in [A015](#a015). The ten-iteration pilot targets 9,830,400 simulator ticks. Isaac Gym Preview 4 is missing. No simulator training or submission took place. The larger noise comparison remains separate.
+
+<a id="a019"></a>
+
+## A019 — 2026-12-12 13:29:13 -0600 — Train three 6 Hz human-data policies and synchronize the DPPO checkout
+
+Three policies completed 100,000 updates each on the 408 recordings in [A018](#a018), and the two U-Nets had similar validation errors above the hold-last baseline.
+
+**Training**. Used EigenDExplore 1bc9a83 and DPPO b97707b with the [BC training commands](../research/diffusion_bc/README.md#run-training), separate output directories and `--device cuda --seed 42 --steps 100000 --batch 64 --eval-every 1000 --eval-count 256`. The U-Net and MLP used four previous targets. A second U-Net used `--previous 0`. It could form 511,474 training windows versus 510,527 for the other models. Each run retained its last checkpoint and the checkpoint selected by lowest trajectory MAE on its fixed 256-window sample.
+
+**Validation**. Evaluated EMA samples on the same 66,562 validation windows, using the four-previous-target loader for all three and omitting the command input for the pose-only network. Each batch used seed 70000 plus its starting index, with up to 1,024 windows per batch. These are one-sample eight-target trajectory errors in radians on validation data also used for checkpoint selection.
+
+| Policy | Selected step | Selected MAE | Final MAE |
+| --- | ---: | ---: | ---: |
+| U-Net with previous targets | 71,000 | 0.20078 | 0.20017 |
+| Pose-only U-Net | 82,000 | 0.20106 | 0.20125 |
+| MLP with previous targets | 97,000 | 0.22155 | 0.22190 |
+| Hold last pose | | 0.16802 | 0.16802 |
+
+**Handoff**. All six checkpoints produced finite predictions within the joint limits. Adding a zero-initialized task encoder preserved predictions. Each selected checkpoint passed a gradient check for the backbone and task encoder. The private run directory contains the comparison, plots, checkpoints and a 24-frame visualization.
+
+**Source sync**. Fast-forwarded to d7500be and initialized [the DPPO submodule](../research/dppo) at 14b0cf7 as in [A016](#a016). Kept the original training sources for resume. The [incoming adapter](../research/dppo/env/egostand_bc.py) expects 10 Hz. A separate local patch passed 6 Hz checkpoint loading, history indexing and forward checks for all three networks with five 30 Hz ticks per target. The pin remains unchanged. Archived the earlier independent trainer prototype outside the checkout. No RL jobs were submitted. The full simulator integration and comparisons remain open.
+
+<a id="a018"></a>
+
+## A018 — 2026-12-12 13:24:35 -0600 — Reconcile the 408-recording EgoStand preparation with the incoming study
+
+The local run completed the 408-recording [A010](#a010) pipeline independently of the larger 1,960-recording study in [A017](#a017).
+
+The two local setup notes originally used IDs already assigned upstream. This entry consolidates those notes from the saved pre-sync log on December 12, preserving the published IDs.
+
+### 12:17:48 -0600 — Landmark preparation
+
+Prepared all 408 EgoStand recordings through the landmark stage of [A010](#a010) and checked CUDA training for both diffusion backbones.
+
+**Inputs and checks**. Used the EgoDemo revision from [A001](#a001), the EgoStand LeRobot data Parquets and each episode's bad-frame JSON. All 1,468,564 source rows matched the per-recording quality counts. The [6 Hz converter](../scripts/egostand.py) with seed 42 produced 347 training and 61 validation episodes. Both hands together contributed 522,259 training and 68,376 validation frames in 1,206 contiguous segments. All landmark coordinates and times were finite, and ticks and source times increased strictly within each hand. A private archive preserves the inputs, landmarks, audit and split.
+
+**Environment check**. Python 3.12.13, torch 2.8.0+cu128 and DPPO b97707b ran on A100. Both CPU examples passed. In an isolated check on the three UUIDs in A010, fixed wrist rotations and left-hand reflection supplied approximate keypoints without fitting MANO. The 4,000-step Allegro solver processed 214 frames in both eager and compiled CUDA modes. The comparison rendered 24 frames. Training-only PCA and both models ran with 86 training and 56 validation windows. Each model saved checkpoints with `--device cuda --steps 1 --batch 4 --eval-count 4`. These outputs are for software validation only.
+
+**Remaining work**. The licensed MANO files from [A002](#a002) were unavailable. Resume the [shared dataset workflow](../research/diffusion_bc/README.md#build-the-shared-6-hz-dataset) at MANO fitting before full retargeting, training-only PCA and policy training. Machine-specific commands are in the local setup notes.
+
+### 12:35:26 -0600 — Full retargeting
+
+Completed the staged dataset using the supplied MANO 1.2 models and verified both diffusion backbones on the resulting joint trajectories.
+
+**Processing**. Follow the [6 Hz workflow](../research/diffusion_bc/README.md#build-the-shared-6-hz-dataset) with the [A010](#a010) settings. Three A100s processed 84 upstream MANO packs at 350 iterations and nine balanced Allegro packs at 4,000 compiled optimizer steps. All 408 recordings matched the 1,206 expected segments and 590,635 hand frames. Frame-weighted MANO error was approximately 0.30 mm from rounded episode means. Batch mean weighted Allegro landmark errors ranged from 12.0 to 13.0 mm. The private processed archive contains all 408 files at each stage and the split, basis and logs.
+
+**Validation**. The loader checked joint limits and timing. Training-only PCA on 522,259 frames reached 90.59% variance at rank nine. Held-out posture reconstruction RMSE on 68,376 frames was 0.09688 rad at rank nine and below 1e-6 rad at full rank. The rank-nine basis loaded for both hands on CUDA. With four history poses, four previous targets and eight future poses, the loader yielded 510,527 training and 66,562 validation windows. Both [training commands](../research/diffusion_bc/README.md#run-training) completed with separate test outputs and `--device cuda --steps 1 --batch 4 --eval-count 4`. Full training and forecast comparisons remain open.
 
 <a id="a017"></a>
 

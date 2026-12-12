@@ -1,0 +1,176 @@
+diff --git a/env/dexterous_dppo.py b/env/dexterous_dppo.py
+index 1c765c3..3fe983f 100644
+--- a/env/dexterous_dppo.py
++++ b/env/dexterous_dppo.py
+@@ -98,8 +98,10 @@ class PrivilegedCritic(CriticObs):
+ 
+ def condition(obs):
+     if "bc_state" in obs:
+-        return {"state": obs["bc_state"], "critic": obs["critic"], "task": obs["policy"],
+-                "previous_actions": obs["bc_previous"], "previous_mask": obs["bc_previous_mask"]}
++        inputs = {"state": obs["bc_state"], "critic": obs["critic"], "task": obs["policy"]}
++        if obs["bc_previous"] is not None:
++            inputs.update(previous_actions=obs["bc_previous"], previous_mask=obs["bc_previous_mask"])
++        return inputs
+     return {"state": obs["policy"].unsqueeze(1), "critic": obs["critic"]}
+ 
+ 
+@@ -117,6 +119,7 @@ def collect(env, model, obs, transform, arm_dim, steps, episode_returns, episode
+     return_sum = episode_returns.new_zeros(())
+     length_sum = episode_lengths.new_zeros(())
+     episodes = episode_lengths.new_zeros(())
++    successes = episode_returns.new_zeros(())
+     executed = []
+     for tick in range(steps):
+         # Isaac Lab can reuse its observation buffers on subsequent steps.
+@@ -142,7 +145,7 @@ def collect(env, model, obs, transform, arm_dim, steps, episode_returns, episode
+                 # Vectorized Isaac Gym resets lanes independently. Cancel stale
+                 # targets and pad reset lanes until the next policy decision.
+                 command = target if act_steps == 1 else target.masked_fill(~active[:, None], 0)
+-                obs, reward, terminated, truncated, _ = env.step(command)
++                obs, reward, terminated, truncated, extras = env.step(command)
+                 done = terminated | truncated
+                 chunk_reward.add_(reward.masked_fill(~active, 0))
+                 active.logical_and_(~done)
+@@ -153,6 +156,8 @@ def collect(env, model, obs, transform, arm_dim, steps, episode_returns, episode
+                 return_sum.add_(torch.where(done, episode_returns, 0).sum())
+                 length_sum.add_(torch.where(done, episode_lengths, 0).sum())
+                 episodes.add_(done.sum())
++                if "true_objective" in extras:
++                    successes.add_(torch.where(done, extras["true_objective"], 0).sum())
+                 episode_returns.masked_fill_(done, 0)
+                 episode_lengths.masked_fill_(done, 0)
+         executed.append(count)
+@@ -181,7 +186,7 @@ def collect(env, model, obs, transform, arm_dim, steps, episode_returns, episode
+         torch.cat(executed),
+     )
+     ticks = steps * act_steps * ticks_per_target * len(episode_lengths)
+-    return obs, batch, total_reward / ticks, return_sum, length_sum, episodes
++    return obs, batch, total_reward / ticks, return_sum, length_sum, episodes, successes
+ 
+ 
+ def pretrain_actor(model, args, transform, arm_dim, action_dim):
+@@ -293,7 +298,7 @@ def train(env, args):
+             torch.backends.cuda.matmul.allow_tf32 = False
+             torch.backends.cudnn.allow_tf32 = False
+         actor, config, limits = load_actor(args, obs["policy"].shape[-1])
+-        env = JointHistoryEnv(env, limits, args)
++        env = JointHistoryEnv(env, limits, args, config)
+         obs = env.initialize(obs)
+         act_steps = config["act_steps"]
+         ticks_per_target = env.stride
+@@ -331,7 +336,7 @@ def train(env, args):
+     iterations = itertools.count(1) if args.iterations is None else range(1, args.iterations + 1)
+     with metrics_file as metrics:
+         for iteration in iterations:
+-            obs, batch, reward, return_sum, length_sum, count = collect(
++            obs, batch, reward, return_sum, length_sum, count, successes = collect(
+                 env, model, obs, transform, arm_dim, args.rollout_steps,
+                 episode_returns, episode_lengths, act_steps, ticks_per_target,
+             )
+@@ -374,12 +379,12 @@ def train(env, args):
+                         print(f"Verified identical actor and critic on {args.world_size} ranks", flush=True)
+             # Release rollout storage before collecting the next batch.
+             del batch, cond, chains, old_logprobs
+-            stats = torch.stack((reward.double(), return_sum, length_sum, count))
++            stats = torch.stack((reward.double(), return_sum, length_sum, count, successes))
+             if distributed:
+                 dist.reduce(stats, dst=0)
+             elapsed = time.monotonic() - started
+             if primary:
+-                reward_total, returns_total, lengths_total, episodes = stats.tolist()
++                reward_total, returns_total, lengths_total, episodes, goals = stats.tolist()
+                 row = {
+                     "iteration": iteration,
+                     "policy_decisions": iteration * args.num_envs * args.world_size * args.rollout_steps,
+@@ -391,6 +396,9 @@ def train(env, args):
+                     "episode_return_sum": returns_total,
+                     "episode_length_sum": int(lengths_total),
+                 }
++                if args.task == "dextreme" and not args.mock:
++                    row["completed_goals"] = int(goals)
++                    row["goals_per_episode"] = goals / episodes if episodes else None
+                 metrics.write(json.dumps(row, allow_nan=False) + "\n")
+                 metrics.flush()
+                 print(f"iteration={iteration} mean_step_reward={row['mean_step_reward']:.5f}", flush=True)
+diff --git a/env/egostand_bc.py b/env/egostand_bc.py
+index c051952..809ce90 100644
+--- a/env/egostand_bc.py
++++ b/env/egostand_bc.py
+@@ -27,8 +27,8 @@ def load_actor(args, task_dim):
+     if config["architecture"] not in ("unet", "dppo_mlp") or config["action_dim"] != 16:
+         raise ValueError("Expected a 16-DoF EgoStand U-Net or MLP")
+     horizon = PREDICTION_HORIZON[config["architecture"]]
+-    if (config["history"], config["previous"], config["hz"]) != (4, 4, 10):
+-        raise ValueError("Expected a 10 Hz EgoStand checkpoint with four frames of history")
++    if config["history"] != 4 or config["previous"] not in (0, 4) or config["hz"] not in (6, 10):
++        raise ValueError("Expected 6 or 10 Hz, four poses and zero or four previous commands")
+     if config["horizon"] not in (8, horizon):
+         raise ValueError("Unexpected EgoStand pretraining horizon")
+     # The temporal U-Net weights are independent of sequence length. The
+@@ -47,7 +47,7 @@ def load_actor(args, task_dim):
+         raise ValueError("DPPO backbone sources differ from checkpoint training")
+     if hashlib.sha256((args.bc_source / "policy.py").read_bytes()).hexdigest() != config["training_source_sha256"]["policy.py"]:
+         raise ValueError("EgoStand actor definition differs from checkpoint training")
+-    actor = PoseDenoiser(config["architecture"], 4, 4, horizon, 16, task_dim=task_dim)
++    actor = PoseDenoiser(config["architecture"], 4, config["previous"], horizon, 16, task_dim=task_dim)
+     weights = {k[len("network."):]: v for k, v in saved["ema"].items() if k.startswith("network.")}
+     result = actor.load_state_dict(weights, strict=False)
+     allowed = {"task_encoder.0.weight", "task_encoder.0.bias", "task_encoder.2.weight", "task_encoder.2.bias"}
+@@ -59,10 +59,11 @@ def load_actor(args, task_dim):
+ class JointHistoryEnv:
+     """Expose normalized checkpoint-order history and translate absolute commands."""
+ 
+-    def __init__(self, env, limits, args):
++    def __init__(self, env, limits, args, config):
+         self.env = env
+         self.history = 4
+-        self.stride = 3
++        self.stride = 30 // config["hz"]
++        self.previous = config["previous"]
+         self.device = args.device
+         bc_limits = torch.as_tensor(limits, device=self.device)
+         self.bc_lower, self.bc_upper = bc_limits.unbind(1)
+@@ -95,15 +96,15 @@ class JointHistoryEnv:
+     def observe(self, obs):
+         return {
+             **obs,
+-            "bc_state": self.poses[:, 3::self.stride],
+-            "bc_previous": self.commands[:, ::self.stride],
++            "bc_state": self.poses[:, self.stride::self.stride],
++            "bc_previous": self.commands[:, ::self.stride] if self.previous else None,
+             "bc_previous_mask": (self.age >= 4 * self.stride)[:, None],
+         }
+ 
+     def initialize(self, obs):
+         pose = self.to_bc(obs["policy"][:, :16])
+-        self.poses = pose[:, None].expand(-1, 13, -1).clone()
+-        self.commands = pose[:, None].expand(-1, 12, -1).clone()
++        self.poses = pose[:, None].expand(-1, self.history * self.stride + 1, -1).clone()
++        self.commands = pose[:, None].expand(-1, self.history * self.stride, -1).clone()
+         self.done = torch.zeros(len(pose), device=self.device, dtype=torch.bool)
+         self.age = torch.zeros(len(pose), device=self.device, dtype=torch.long)
+         return self.observe(obs)
+diff --git a/model/diffusion/diffusion_ppo.py b/model/diffusion/diffusion_ppo.py
+index 59d51c2..7406dc3 100644
+--- a/model/diffusion/diffusion_ppo.py
++++ b/model/diffusion/diffusion_ppo.py
+@@ -155,15 +155,16 @@ class PPODiffusion(VPGDiffusion):
+         ratio = logratio.exp()
+ 
+         # exponentially interpolate between the base and the current clipping value over denoising steps and repeat
+-        t = (denoising_inds.float() / (self.ft_denoising_steps - 1)).to(self.device)
+         if self.ft_denoising_steps > 1:
++            t = (denoising_inds.float() / (self.ft_denoising_steps - 1)).to(self.device)
+             clip_ploss_coef = self.clip_ploss_coef_base + (
+                 self.clip_ploss_coef - self.clip_ploss_coef_base
+             ) * (torch.exp(self.clip_ploss_coef_rate * t) - 1) / (
+                 math.exp(self.clip_ploss_coef_rate) - 1
+             )
+         else:
+-            clip_ploss_coef = t
++            # A one-step suffix contains only the final transition.
++            clip_ploss_coef = self.clip_ploss_coef
+ 
+         # get kl difference and whether value clipped
+         with torch.no_grad():

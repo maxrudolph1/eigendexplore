@@ -4,4 +4,53 @@ This log records studies explicitly designated as experiments. Timestamps use lo
 
 ## Table of contents
 
-No experiments have been logged yet.
+- [E002 — DeXtreme cube reorientation at one billion steps per condition](#e002)
+- [E001 — EgoStand 6 Hz diffusion pretraining for Allegro](#e001)
+
+<a id="e002"></a>
+
+## E002 — 2026-12-12 17:08:42 -0600 — DeXtreme cube reorientation at one billion steps per condition
+
+At the latest shared ten-update boundary, the U-Net tuning the final five denoising transitions had the highest mean reward, while the MLP tuning two had the most goals per 1,000 completed episodes.
+
+**In progress.** Six of twelve configurations were training in array `3673609`. The scheduler held tasks 6–10 at the user job limit. Those tasks cover the final 10 and 20 transitions for each architecture and two PPO controls trained from scratch, IID joint-space and EigenDExplore. Neither control had produced results. All runs use seed 101. This single-seed snapshot cannot establish a preferred depth or an advantage over PPO.
+
+![Reward per simulator step over the first 130 updates for each active U-Net and MLP condition](experiments/e002-reward.png)
+
+Both architectures gained reward over the first 127,795,200 simulator steps. The two-transition MLP dropped to −0.2655 during updates 41–50 before recovering to −0.0163. Points average disjoint groups of ten updates. The table compares **updates 121–130** across all six runs. Only the progress column includes later updates. Return and goal rates pool completed episodes, while reward averages all simulator steps. A goal counts a completed reorientation and an episode can contain several goals.
+
+| Architecture | Final transitions tuned | Latest steps at snapshot | Reward / step | Return / episode | Goals / 1,000 episodes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| U-Net | 1 | 159,252,480 | 0.0095 | 0.907 | 0.817 |
+| U-Net | 2 | 144,506,880 | 0.0474 | 4.320 | 0.838 |
+| U-Net | 5 | 165,150,720 | 0.0848 | 7.855 | 0.697 |
+| MLP | 1 | 169,082,880 | −0.0170 | −1.392 | 1.009 |
+| MLP | 2 | 136,642,560 | −0.0163 | −1.151 | 1.298 |
+| MLP | 5 | 177,930,240 | 0.0212 | 2.008 | 1.218 |
+
+**Design.** DPPO starts from the [E001](#e001) selected EMA policies with previous targets. The final transitions are the low-noise end of a 20-step denoising chain. Each update covers 3 A100s × 1,024 environments × 8 decisions × 8 targets × 5 simulator ticks. The 1,018 updates total 1,000,734,720 simulator steps. Each PPO control uses one GPU, 3,072 environments, 16 steps per rollout and 20,360 epochs for the same budget. EigenDExplore changes PPO exploration. The sweep does not isolate its effect within DPPO.
+
+**Evidence and replay.** The [aggregated data](experiments/e002-progress.csv) include each run’s partial final block. The [W&B project](https://forge.coreweave.com/wandb/maxrudolph/dppo) uses group `dex1b-3673609`. See [A022](agent_logbook.md#a022) and [A023](agent_logbook.md#a023) for validation and tracking. The earlier interrupted 100M pilot is excluded.
+
+The [launcher](../research/ls6/compare1b.sh) uses EigenDExplore `d7500be` and DPPO `14b0cf7` with the [full run patch](../research/ls6/compare1b-dppo.patch), including the single-transition clipping fix. Apply this patch only once to a clean copy of that DPPO revision. The [array script](../research/ls6/compare1b.slurm) expects the patched checkout under `source/research/dppo`, BC code under `source/research/diffusion_bc`, and the launcher, [tracker](../research/ls6/track_1b.py) and `logs/` in the submission directory. The private LS6 environment supplies Isaac Gym Preview 4, the registered DeXtreme host, joint bundle and E001 checkpoints. From a prepared directory on the login node, a fresh replication uses `sbatch compare1b.slurm`.
+
+<a id="e001"></a>
+
+## E001 — 2026-12-12 17:08:42 -0600 — EgoStand 6 Hz diffusion pretraining for Allegro
+
+All three diffusion policies completed 100,000 updates, and holding the last observed pose gave lower validation error than any sampled policy.
+
+![Selected U-Net and MLP trajectory errors compared with the hold-last-pose baseline](experiments/e001-validation.png)
+
+The U-Nets differed by less than 0.0003 rad on the common evaluation. The MLP had the largest error. This measures open-loop eight-target prediction on human motion, not cube reorientation.
+
+| Policy | Selected update | Selected MAE (rad) | Final MAE (rad) |
+| --- | ---: | ---: | ---: |
+| U-Net with previous targets | 71,000 | 0.20078 | 0.20017 |
+| Pose-only U-Net | 82,000 | 0.20106 | 0.20125 |
+| MLP with previous targets | 97,000 | 0.22155 | 0.22190 |
+| Hold last pose | — | 0.16802 | 0.16802 |
+
+**Backfilled December 12, 2026** from the saved checkpoint evaluations in `bc-6hz-100k/policies.json` and [A019](agent_logbook.md#a019). The [408-recording preparation](agent_logbook.md#a018) split 347 recordings for training and 61 for validation. Models used four observed poses and either four or zero previous targets. The lowest error on a fixed 256-window sample selected each checkpoint. The table evaluates one EMA sample per window on the same 66,562 validation windows. Validation also informed model selection, so these are not independent test estimates.
+
+**Replay.** Use the [training procedure](../research/diffusion_bc/README.md#run-training) at EigenDExplore `1bc9a83` with DPPO `b97707b`. Set `--device cuda --seed 42 --steps 100000 --batch 64 --eval-every 1000 --eval-count 256`. Pair `--architecture unet` with `--previous 4` or `--previous 0`, and `--architecture dppo_mlp` with `--previous 4`. The selected U-Net and MLP with target history initialize [E002](#e002). All checkpoints remain in private storage.
