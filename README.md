@@ -150,6 +150,8 @@ Videos appear as `recordings/step_<epoch>.mp4` in the run directory (epoch 0 for
 
 ## Diffusion policy research
 
+Start with the [DeXtreme experiment and collaborator guide](research/ls6/README.md) for the scratch DPPO sweep, pretrained policies, PPO baselines, Slurm instructions and matched evaluation protocol.
+
 See the [cluster transfer guide](docs/cluster-transfer.md) for setup, private checkpoints and restart limits, and [third-party notices](third_party/README.md) for licenses and access requirements.
 
 [DPPO](https://github.com/maxrudolph1/dppo) is pinned as a Git submodule in

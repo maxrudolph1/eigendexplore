@@ -4,6 +4,12 @@ This log records substantive work on the benchmark and related research. Timesta
 
 ## Table of contents
 
+- [A030 — Record scratch DPPO validation and sweep design](#a030)
+- [A029 — Stage the 30 Hz DeXtreme scratch execution comparison](#a029)
+- [A028 — Match DPPO replanning to the DeXtreme control clock](#a028)
+- [A027 — Align DeXtreme training performance and logging intervals](#a027)
+- [A026 — Score PPO and DPPO checkpoints with the same DeXtreme metrics](#a026)
+- [A025 — Start both DeXtreme PPO controls in interactive allocations](#a025)
 - [A024 — Record the EgoStand and DeXtreme experiment snapshot](#a024)
 - [A023 — Stream the DeXtreme array to W&B](#a023)
 - [A022 — Stage the billion-step DeXtreme comparison](#a022)
@@ -28,6 +34,58 @@ This log records substantive work on the benchmark and related research. Timesta
 - [A003 — Launch full EgoStand retargeting](#a003)
 - [A002 — Fit and validate the first Allegro trajectories](#a002)
 - [A001 — Start the EgoSuite-to-Allegro workflow](#a001)
+
+<a id="a030"></a>
+
+## A030 — 2026-12-13 10:30:56 -0600 — Record scratch DPPO validation and sweep design
+
+Recorded [the scratch comparison](experiment_logbook.md#e003) from saved simulator metrics, performance windows and evaluation JSON for [A029](#a029).
+
+Verified three synchronized ranks, 1,024 environments per rank and offline W&B logging. The two eight-target checkpoints each scored zero successes. The other execution lengths have synthetic coverage. Added a [collaborator guide](../research/ls6/README.md) covering the comparison, staging, submission and matched evaluation. No new training was launched while documenting the checks.
+
+<a id="a029"></a>
+
+## A029 — 2026-12-13 10:23:07 -0600 — Stage the 30 Hz DeXtreme scratch execution comparison
+
+Following [A028](#a028), prioritized scratch training over pretrained execution experiments. The [eight-task array](../research/ls6/scratch.slurm) crosses U-Net and MLP with 1, 2, 4 and 8 executed targets. Each target lasts one control tick. All 20 denoising transitions train from random weights. Seed 101, 3,072 lanes on three GPUs, 16 ticks per rollout, 100 performance windows and 98,304,000 transitions per condition. [Comparison notes](../research/ls6/comparison.md) explain the observation and trainable depth differences from the EgoStand runs.
+
+Verified the staged commands and synthetic updates for all eight cases. Both eight-target runs completed 983,040 real simulator transitions with synchronized ranks and offline W&B checks. A shorter one-target MLP debug run ended at the incomplete logging window guard after two updates. The full-window checks satisfied that guard. No batch job submitted. The separate pretrained stage remains unchanged.
+
+<a id="a028"></a>
+
+## A028 — 2026-12-13 10:05:46 -0600 — Match DPPO replanning to the DeXtreme control clock
+
+Following [A027](#a027), changed the [launcher](../research/ls6/compare1b.sh) to execute one predicted target per decision. The default replans every tick instead of every 40 ticks. A five-tick hold preserves the 6 Hz demonstration cadence. The two schedules use 16 and four decisions per rollout respectively. Both report the same performance metrics every 983,040 transitions. Tracking and scoring read each run’s saved timing.
+
+Staged a separate [four-task pilot](../research/ls6/horizons.slurm) for both pretrained architectures and rates at seed 101 and depth five. The 98,304,000-step budget matches the first regular PPO evaluation. No submission or changes to the running billion-step sweep. Verified all four schedules on three A100s. The 30 Hz MLP and 6 Hz U-Net completed one logging window, offline W&B checks and 1,024-lane evaluations. Both scored zero successes at this early checkpoint. See [comparison details](../research/ls6/comparison.md).
+
+<a id="a027"></a>
+
+## A027 — 2026-12-12 18:20:30 -0600 — Align DeXtreme training performance and logging intervals
+
+Added a shared [training recorder](../research/ls6/performance.py) to the [A022](#a022) launcher for future PPO and DPPO runs.
+
+The [training protocol](../research/ls6/comparison.md#training-performance) uses 983,040 transitions per point, counting every completed episode in each window. Native optimization diagnostics remain separate. The initial check exposed an extra tick during ADR reset and duplicated terminal goal counts. The [wrapper](../research/ls6/train_measured.py) excludes setup steps and both algorithms count native reach bonuses. See [DPPO A025](../research/dppo/docs/agent_logbook.md#a025). Existing histories retain their original sampling windows. Use the [A026](#a026) scores for legacy comparisons.
+
+Verified the single-process and distributed fixtures, two 983,040-step windows each from IID PPO, EigenDExplore PPO and DPPO with offline W&B replay, and a two-rank DPPO rollout with 12,710 completions and nine goals. Checked the launch commands for all twelve conditions without submitting new training jobs. The shared staged launcher applies to subsequent starts, including the queued diffusion conditions.
+
+<a id="a026"></a>
+
+## A026 — 2026-12-12 17:48:51 -0600 — Score PPO and DPPO checkpoints with the same DeXtreme metrics
+
+Added a [common evaluation protocol](../research/ls6/comparison.md) for the [A022](#a022) diffusion policies and the [A025](#a025) PPO controls.
+
+**Audit**. Both PPO launches match the staged DPPO DeXtreme task, reward and termination settings. The training logs use different episode windows and the DPPO histories lack most reward components. The original runs are unchanged. Compare frozen policies in the [dppo project](https://forge.coreweave.com/wandb/maxrudolph/dppo) under group `dex1b-3673609-eval`. The local report separates matched checkpoint scores from 983,040-step training blocks.
+
+**Checks**. Verified both recurrent PPO mean policies against their native networks at epoch 500. Checked that all eight reward components sum to each lane's return and that goal counts agree with the native bonus. The first shared budget expected across all twelve methods is 294,912,000 steps. Earlier DPPO checkpoint files were replaced during training. GPU physics can vary slightly even with the same seed. These checks cover one training seed.
+
+<a id="a025"></a>
+
+## A025 — 2026-12-12 17:26:16 -0600 — Start both DeXtreme PPO controls in interactive allocations
+
+Started the [A022](#a022) controls on separate interactive nodes with the [A023](#a023) W&B tracker.
+
+[EigenDExplore PPO](https://forge.coreweave.com/wandb/maxrudolph/dppo/runs/dex1b-3673609-eigendexplore-101) runs in step `3673151.1` and [IID PPO](https://forge.coreweave.com/wandb/maxrudolph/dppo/runs/dex1b-3673609-joint_absolute-101) in `3673069.0`. Both passed the first epoch using one GPU each, 3,072 environments, seed 101 and a 20,360-epoch budget. The [launcher](../research/ls6/compare1b.sh) records each interactive assignment in the output directory. Verified that array index 10 skips both assigned methods in a dry run. If an interactive job stops early, review its output and marker before retrying.
 
 <a id="a024"></a>
 

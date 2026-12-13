@@ -1,0 +1,92 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DeXtreme · Policy comparison</title>
+<style>
+body{font:15px/1.5 system-ui;margin:auto;padding:4vw;max-width:1120px;background:#f7f8fa;color:#172b38}
+small{letter-spacing:.05em;color:#46606a}h1{font-size:clamp(24px,4vw,40px);letter-spacing:-.04em;margin:12px 0}
+section{background:white;padding:2.5%;border:1px solid #dde6ea;border-radius:12px;margin:16px auto;overflow:auto}
+select,button{font:inherit;border:1px solid #cbd5da;border-radius:6px;background:white;color:inherit;padding:8px;margin:4px}
+button.active{background:#153e46;color:white}p{max-width:90ch;color:#49626d}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{text-align:right;padding:9px;border-bottom:1px solid #e8ecef;white-space:nowrap}td:first-child,th:first-child{text-align:left}
+svg{display:block;width:100%;min-width:650px}i{display:inline-block;margin-right:8px;width:10px;height:10px;border-radius:50%}label{display:inline-block;margin:4px 8px}input{vertical-align:middle}
+</style>
+<small>DEXTREME &nbsp; / &nbsp; ALLEGRO CUBE &nbsp; · &nbsp; __TIME__</small>
+<h1>Policy comparison</h1>
+<button id="ev">Checkpoint evaluation</button><button id="tr">Training diagnostics</button>
+<p id="description"></p>
+<section>
+<select aria-label="Metric" id="metric"></select>
+<label><input type="checkbox" id="shared">Only steps shared by selected policies</label>
+<div id="plot"></div><div id="legend"></div>
+</section>
+<section>
+<label>Environment steps <select id="budget"></select></label>
+<table><thead><tr><th>Policy</th><th>Return</th><th id="se">Return SE</th><th>Length</th><th>Goals / episode</th><th id="selected"></th></tr></thead><tbody id="body"></tbody></table>
+</section>
+<p id="notes"></p>
+<script>
+const data=__DATA__, $=id=>document.getElementById(id)
+let mode=0, hidden=new Set()
+const colors=['#007d68','#ce4938','#6254bb','#cb8325','#177fba','#b13b83','#767c2c','#1b494e','#8e6254','#526699','#43531c','#824759']
+const names=[...new Set(data.flatMap(Object.keys))].sort()
+const label=n=>n==='joint_absolute'?'IID PPO':n==='eigendexplore'?'EigenDExplore PPO':n.replace('unet','U-Net').replace('dppo_mlp','MLP').replace('-ft',' · FT ')
+const color=n=>colors[names.indexOf(n)]
+const dot=n=>'<i style="background:'+color(n)+'"></i>'
+const fmt=v=>v==null?'—':v.toLocaleString('en-US',{maximumFractionDigits:5})
+function change(i){
+ mode=i;hidden.clear()
+ $('ev').className=i?'':'active';$('tr').className=i?'active':''
+ $('description').textContent=i?'Native training statistics in blocks of 983,040 simulator steps. PPO averages 20 rolling epoch summaries. DPPO averages all episodes completed in one update. These estimates use different samples. Use checkpoint evaluation for matched scores.':'Each policy gets 1,024 fresh first episodes, seed 202, and a 480-tick cap. Select a common step count for a direct comparison. Missing checkpoints stay blank.'
+ $('notes').textContent=i?'PPO goals are the mean reach bonus divided by 250. Blocks with missing samples are omitted. Training includes exploration and adaptive domain randomization.':'Return is the undiscounted sum of eight native reward components. Success means at least one goal. Return SE measures variation across simulated lanes for one training seed. The simulator is seeded, though GPU physics can produce small differences between resets. PPO uses mean actions and DPPO uses seeded DDPM sampling. GPU physics can vary slightly between runs.'
+ let keys=Object.keys(Object.values(data[i]).find(rows=>rows.length)?.[0]||{}).filter(k=>k!=='environment_steps')
+ if(i&&keys.includes('completed_goals')){
+  $('description').textContent='Each point covers 983,040 training transitions. Episode averages count every completion in the window across all environments.'
+  $('notes').textContent='Unfinished episodes carry across boundaries. Goals count reach bonuses. Training includes exploration and adaptive domain randomization.'
+ }
+ $('metric').innerHTML=keys.map(k=>'<option value="'+k+'">'+k.replace('episode_cumulative/','reward · ').replaceAll('_',' ')+'</option>').join('')
+ $('legend').innerHTML=names.filter(n=>data[i][n]?.length).map(n=>'<label><input type="checkbox" checked value="'+n+'">'+dot(n)+label(n)+'</label>').join('')
+ $('legend').onchange=e=>{let n=e.target.value;e.target.checked?hidden.delete(n):hidden.add(n);draw()}
+ draw()
+}
+function draw(){
+ let source=data[mode],key=$('metric').value,ns=names.filter(n=>!hidden.has(n)&&source[n]?.length)
+ let sets=ns.map(n=>new Set(source[n].map(r=>r.environment_steps)))
+ let xs=[...new Set(ns.flatMap(n=>source[n].map(r=>r.environment_steps)))].sort((a,b)=>a-b)
+ if($('shared').checked) xs=xs.filter(x=>sets.every(s=>s.has(x)))
+ let allow=new Set(xs),sel=ns.map(n=>source[n].filter(r=>allow.has(r.environment_steps)&&r[key]!=null)),ys=sel.flatMap(rows=>rows.map(r=>r[key]))
+ let common=xs.filter(x=>sets.every(s=>s.has(x)))
+ let coverage=x=>sets.filter(s=>s.has(x)).length
+ $('budget').innerHTML=xs.slice().reverse().map(x=>'<option value="'+x+'">'+fmt(x)+(common.includes(x)?' · shared':' · '+coverage(x)+' of '+ns.length)+'</option>').join('')
+ if(common.length)$('budget').value=common.at(-1)
+ else if(xs.length)$('budget').value=xs.reduce((a,b)=>coverage(a)>coverage(b)?a:b)
+ $('plot').innerHTML=''
+ if(!xs.length){$('plot').textContent='No shared checkpoints yet. Select fewer policies or show all steps.'; $('body').innerHTML='';return}
+ let min=Math.min(...ys),max=Math.max(...ys),pad=(max-min||1)*.08
+ min-=pad;max+=pad
+ let x=v=>86+870*(v-xs[0])/(xs.at(-1)-xs[0]||1),y=v=>300-270*(v-min)/(max-min)
+ let svg='<svg viewBox="0 0 1000 370" role="img" aria-label="Metric by simulator steps" font-size="13" fill="#526471">'
+ for(let j=0;j<=5;j++){
+ let Y=30+54*j,X=86+174*j
+ svg+='<path stroke="#e5e9eb" d="M86 '+Y+' H956"/><text x="78" y="'+(Y+4)+'" text-anchor="end">'+fmt(max-(max-min)*j/5)+'</text>'
+ if(j===0||xs.length>1)svg+='<text x="'+X+'" y="324" text-anchor="middle">'+((xs[0]+(xs.at(-1)-xs[0])*j/5)/1e6).toFixed(2)+'</text>'
+ }
+ sel.forEach((rows,j)=>{
+ let n=ns[j],c=color(n)
+ svg+='<polyline stroke-width="2" stroke="'+c+'" fill="none" points="'+rows.map(r=>x(r.environment_steps)+','+y(r[key])).join(' ')+'"/>'
+ for(let r of rows)svg+='<circle cx="'+x(r.environment_steps)+'" cy="'+y(r[key])+'" fill="'+c+'" r="'+(mode?2:5)+'"><title>'+label(n)+' · '+fmt(r.environment_steps)+' steps · '+fmt(r[key])+'</title></circle>'
+ })
+ $('plot').innerHTML=svg+'<text x="520" y="355" text-anchor="middle">Training environment steps (millions)</text></svg>'
+ function table(){
+ $('se').hidden=!!mode
+ const extra=!['mean_episodic_return','mean_episode_length','goals_per_episode'].includes(key)
+ $('selected').hidden=!extra
+ $('selected').textContent=$('metric').selectedOptions[0].text
+ $('body').innerHTML=ns.map(n=>{
+ let r=source[n].find(r=>r.environment_steps===Number($('budget').value))||{}
+ return '<tr><td>'+dot(n)+label(n)+'</td>'+['mean_episodic_return',...(mode?[]:['return_se']),'mean_episode_length','goals_per_episode',...(extra?[key]:[])].map(k=>'<td>'+fmt(r[k])+'</td>').join('')+'</tr>'
+ }).join('')
+ }
+ $('budget').onchange=table;table()
+}
+$('ev').onclick=()=>change(0);$('tr').onclick=()=>change(1);$('metric').onchange=draw;$('shared').onchange=draw;change(0)
+</script>

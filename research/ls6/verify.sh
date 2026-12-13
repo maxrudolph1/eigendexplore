@@ -21,7 +21,7 @@ import json, sys, torch
 from pathlib import Path
 p = Path(sys.argv[1])
 rows = [json.loads(line) for line in (p/"metrics.jsonl").read_text().splitlines()]
-assert len(rows) == 2 and rows[-1]["environment_steps"] == 491520
+assert len(rows) == 2 and rows[-1]["environment_steps"] == 12288
 ck = torch.load(p/"checkpoint.pt", map_location="cpu", weights_only=True)
 assert ck["iteration"] == 2
 assert all(torch.isfinite(w).all() for key in ["actor", "critic"] for w in ck[key].values())
