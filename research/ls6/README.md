@@ -37,7 +37,7 @@ git submodule update --init --recursive research/dppo
 git submodule status research/dppo
 ```
 
-For a new cluster, follow the [DeXtreme installation guide](../../docs/dextreme.md) and [DPPO bundle export](../dppo/docs/dexterous-dppo.md#export-the-fitted-human-priors). Use Isaac Gym Preview 4, the registered Python 3.8 environment and a joint-absolute bundle for **1,024 environments per GPU**. The scratch trainer uses the bundle alone. It does not load the human prior, MANO, demonstrations or BC weights. The [transfer guide](../../docs/cluster-transfer.md) covers private inputs for other studies.
+For a new cluster, follow the [DeXtreme installation guide](../../docs/dextreme.md) and [DPPO bundle export](../../docs/dexterous-dppo.md#export-the-fitted-human-priors). Use Isaac Gym Preview 4, the registered Python 3.8 environment and a joint-absolute bundle for **1,024 environments per GPU**. The scratch trainer uses the bundle alone. It does not load the human prior, MANO, demonstrations or BC weights. The [transfer guide](../../docs/cluster-transfer.md) covers private inputs for other studies.
 
 The LS6 scripts assume a private `$WORK/eigendexplore` directory. Its local `env.sh` sets `ED` to that directory and `gym.sh` activates the simulator environment with `torchrun`. Check for `dextreme/installation.json`, `allegro1024/manifest.json` and a W&B-enabled `tracking/bin/python` under that root. Log in to W&B with that environment and check the default entity and project `dppo`. Keep credentials, simulator files and checkpoints outside Git. Adapt the account, partition and local activation scripts for another allocation.
 

@@ -166,7 +166,7 @@ git submodule update --init --recursive research/dppo
 ```
 
 Run DPPO commands from `research/dppo` using its
-[dexterous training guide](research/dppo/docs/dexterous-dppo.md).
+[dexterous training guide](docs/dexterous-dppo.md).
 For DPPO changes, commit and push inside the submodule first. Then run
 `git add research/dppo` in this repository and commit the updated pin.
 

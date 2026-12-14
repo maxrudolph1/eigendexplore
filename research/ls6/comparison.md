@@ -19,7 +19,7 @@ Each target lasts one tick. Prediction lengths stay at 16 for U-Net and eight fo
 
 [The four-task array](horizons.slurm) pairs the pretrained MLP and U-Net with 30 Hz and 6 Hz replanning. It uses seed 101, the last five denoising transitions, and 100 logging windows per policy. This pilot reaches the shared 98,304,000-step checkpoint of the existing PPO controls. Each task evaluates its final policy using the common protocol and publishes under `horizons-<array>-eval`. Training uses `horizons-<array>`. No additional PPO run is required.
 
-At 30 Hz the learner uses 16 decisions per rollout and 2,000 updates. At 6 Hz it uses four decisions per rollout and 1,600 updates. The 20-tick rollout is the closest multiple of five to PPO’s 16 ticks that divides the 320-tick reporting window evenly. Batch size and update count therefore differ. Both use per-tick discounting. Compare against the original 40-tick runs with care because their discount also differed. See [the trainer notes](../dppo/docs/dexterous-dppo.md).
+At 30 Hz the learner uses 16 decisions per rollout and 2,000 updates. At 6 Hz it uses four decisions per rollout and 1,600 updates. The 20-tick rollout is the closest multiple of five to PPO’s 16 ticks that divides the 320-tick reporting window evenly. Batch size and update count therefore differ. Both use per-tick discounting. Compare against the original 40-tick runs with care because their discount also differed. See [the trainer notes](../../docs/dexterous-dppo.md).
 
 ## Training performance
 

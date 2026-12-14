@@ -66,7 +66,7 @@ Supply an input NPZ with `state [B, 4, 16]`, optional `previous_actions [B, 4, 1
   --input "$out/context.npz" --output "$out/prediction.npz"
 ```
 
-For later task conditioning, construct `JointPolicy(checkpoint, task_dim=FEATURES)` and fine-tune the attached denoiser using `cond["task"]` of shape `[B, FEATURES]`. Attaching a fresh task encoder preserves the existing predictions until the encoder is trained. The [DeXtreme fine-tuning guide](../dppo/docs/dexterous-dppo.md) describes the 10 Hz checkpoint adapter. The 6 Hz checkpoints produced here require separate timing support.
+For later task conditioning, construct `JointPolicy(checkpoint, task_dim=FEATURES)` and fine-tune the attached denoiser using `cond["task"]` of shape `[B, FEATURES]`. Attaching a fresh task encoder preserves the existing predictions until the encoder is trained. The [DeXtreme fine-tuning guide](../../docs/dexterous-dppo.md) describes the 10 Hz checkpoint adapter. The 6 Hz checkpoints produced here require separate timing support.
 
 ## Review a completed comparison
 

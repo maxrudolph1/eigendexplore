@@ -2,6 +2,8 @@
 
 This log records studies explicitly designated as experiments. Timestamps use local time with an explicit UTC offset.
 
+The former DPPO entries E001 and E002 correspond to [E003](#e003) and [E004](#e004) here.
+
 ## Table of contents
 
 - [E004 — Scratch MLP saturation and execution horizons on DeXtreme](#e004)
@@ -29,7 +31,7 @@ The December 13 plot uses five additional simulator seeds and 1,024 episodes per
 
 All three used four denoising steps, normalized observations, a training noise floor of 1 and clipping at the simulator boundary. Each rollout covered 16 ticks per lane and 64 optimizer updates. The two-action execution run halved the minibatch size to match the update count.
 
-See [A034](agent_logbook.md#a034), [DPPO E002](https://github.com/maxrudolph1/dppo/blob/main/docs/experiment_logbook.md#e002) and the [report, data and W&B links](dextreme-horizons/README.md). From EigenDExplore, run `cd docs/dextreme-horizons && python figure.py` with Matplotlib to regenerate the plot from the per-seed scores.
+See [A034](agent_logbook.md#a034), [DPPO loss checks](agent_logbook.md#dppo-a030) and the [report, data and W&B links](dextreme-horizons/README.md). From EigenDExplore, run `cd docs/dextreme-horizons && python figure.py` with Matplotlib to regenerate the plot from the per-seed scores.
 
 <a id="e003"></a>
 
@@ -50,7 +52,7 @@ Both randomly initialized policies completed a three-GPU check with eight execut
 
 U-Net training reward improved over the check. One seed and one execution length cannot establish a preferred horizon. Plot generated 2026-12-13 from [per-update training metrics](experiments/e003-scratch.csv) in the two simulator runs. The shared W&B reporting interval covers the entire plot.
 
-[Collaborator guide](../research/ls6/README.md) · [PPO controls and pretrained study](#e002) · [Verification record](agent_logbook.md#a030)
+[Collaborator guide](../research/ls6/README.md) · [PPO controls and pretrained study](#e002) · [Verification record](agent_logbook.md#a030) · [Scratch training guide](dexterous-dppo.md#train-chunked-dextreme-policies-from-scratch) · [DPPO checks](agent_logbook.md#dppo-a028)
 
 <a id="e002"></a>
 

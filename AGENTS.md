@@ -10,6 +10,8 @@ Machine-specific notes go in a gitignored `AGENTS.local.md` beside this file (or
 
 ## Research documentation
 
+The top-level `docs/` directory is the shared source for EigenDExplore and `research/dppo` research records and the [dexterous DPPO guide](docs/dexterous-dppo.md). Use the next top-level ID for new entries in either project. Preserve the imported `DPPO-A` anchors as historical references. Do not maintain separate logbooks in the submodule.
+
 - Record substantive agent work in [the agent logbook](docs/agent_logbook.md). When asked to update the logbooks, check the recent conversation, repository changes, commits, and saved artifacts. Add entries to [the experiment logbook](docs/experiment_logbook.md) only when the user explicitly asks to log work as an experiment, including during setup and backfill. Logbook maintenance does not authorize new runs.
 - Keep each logbook and its table of contents newest first. Use permanent, independently sequential IDs (`A001` for agent tasks and `E001` for experiments) and explicit stable anchors. Include the ID, title, date, time, and numeric UTC offset in entry headings. Use the user's timezone when known and UTC otherwise.
 - Open each entry with one sentence summarizing the task or finding. Record the actual status, evidence, configuration, reproduction commands, limitations, and outcomes. Label historical reconstructions with the source and backfill date. Treat commit timestamps as recording milestones. Preserve earlier findings and use dated corrections or status updates. Cross-link related entries and avoid duplicates.

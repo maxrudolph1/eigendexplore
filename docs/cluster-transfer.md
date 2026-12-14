@@ -34,7 +34,7 @@ The source jobs run independently of these snapshots. Coordinate the cutover bef
 
 ## Verify the new GPU host
 
-Follow the [core setup](../README.md#run-the-benchmarks) and the [DeXtreme installation and smoke run](dextreme.md) on the destination. Rebuild the host and native extensions there. Installation records contain absolute paths. Use the destination's `AB_WORK` and `AB_PY` from those instructions. Run on an allocated GPU with the [DPPO dependencies](../research/dppo/docs/dexterous-dppo.md).
+Follow the [core setup](../README.md#run-the-benchmarks) and the [DeXtreme installation and smoke run](dextreme.md) on the destination. Rebuild the host and native extensions there. Installation records contain absolute paths. Use the destination's `AB_WORK` and `AB_PY` from those instructions. Run on an allocated GPU with the [DPPO dependencies](dexterous-dppo.md).
 
 ```bash
 "$AB_PY" -m pip install einops==0.8.0
@@ -52,7 +52,7 @@ Check that the run writes two rows of metrics and a checkpoint. Use a real host 
 
 ## Launch on more GPUs
 
-Run one launcher per job on one allocated node. Set `CUDA_VISIBLE_DEVICES` through the scheduler and `GPUS` to the number of allocated GPUs on that node. Test the intended environment count first. The 65,536 setting was tested on 48 GB A40s. GPU memory, host RAM and software compatibility may differ. The [sizing guide](../research/dppo/docs/dexterous-dppo.md#size-a-dextreme-run) covers smaller bundles.
+Run one launcher per job on one allocated node. Set `CUDA_VISIBLE_DEVICES` through the scheduler and `GPUS` to the number of allocated GPUs on that node. Test the intended environment count first. The 65,536 setting was tested on 48 GB A40s. GPU memory, host RAM and software compatibility may differ. The [sizing guide](dexterous-dppo.md#size-a-dextreme-run) covers smaller bundles.
 
 ```bash
 "$AB_PY" -m torch.distributed.run --standalone --nproc_per_node="$GPUS" \
