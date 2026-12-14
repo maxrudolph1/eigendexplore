@@ -4,6 +4,10 @@ This log records substantive work on the benchmark and related research. Timesta
 
 ## Table of contents
 
+- [A034 — Diagnose saturation and two-action execution in scratch DPPO](#a034)
+- [A033 — Monitor scratch MLP training through final DeXtreme evaluation](#a033)
+- [A032 — Test scratch MLP actor learning rates in two interactive allocations](#a032)
+- [A031 — Separate prediction length from the scratch execution sweep](#a031)
 - [A030 — Record scratch DPPO validation and sweep design](#a030)
 - [A029 — Stage the 30 Hz DeXtreme scratch execution comparison](#a029)
 - [A028 — Match DPPO replanning to the DeXtreme control clock](#a028)
@@ -34,6 +38,46 @@ This log records substantive work on the benchmark and related research. Timesta
 - [A003 — Launch full EgoStand retargeting](#a003)
 - [A002 — Fit and validate the first Allegro trajectories](#a002)
 - [A001 — Start the EgoSuite-to-Allegro workflow](#a001)
+
+<a id="a034"></a>
+
+## A034 — 2026-12-13 19:08:13 -0600 — Diagnose saturation and two-action execution in scratch DPPO
+
+Direct prediction restored command variation after [A033](#a033), but the best observed DPPO success count was four in 5,120 episodes versus 27 for vanilla PPO and 19 for EigenDExplore. See [E004](experiment_logbook.md#e004) for the completed comparison.
+
+Completed 12 short checks and seven 98,304,000-step scratch MLP runs in private copies on two interactive nodes, with three A100s per full run. Verified all 19 training histories and regular evaluation success rates against W&B. The [comparison and diagnostic plots](dextreme-horizons/README.md) include the earlier control checkpoints, the five additional evaluation seeds and the [W&B links](dextreme-horizons/verified.csv). Reproduce the figure with `cd docs/dextreme-horizons && python figure.py`.
+
+With two predictions, executing both produced 72.5% of command variance from even–odd differences. Replanning every tick gave 3.9%. Averaging the pair at evaluation reduced variability with similar mean return. Successes were sparse and training used one seed. See DPPO A030 for the loss check. Array 3675198 and its staged sources were untouched.
+
+<a id="a033"></a>
+
+## A033 — 2026-12-13 14:03:13 -0600 — Monitor scratch MLP training through final DeXtreme evaluation
+
+Both [A032](#a032) runs finished 98,304,000 transitions and scored zero successes in 1,024 evaluation episodes per policy, with effectively constant commands on a separate initial-state probe.
+
+Verified the 100 W&B training rows per run against local performance windows and the final evaluation histories at seed 202. Mean evaluation returns were 14.38 for [0.0001](https://forge.coreweave.com/wandb/maxrudolph/dppo/runs/horizons-mlp.xRLfcVJk-mlp-p1-e1-lr1e-4-101-eval) and 12.50 for [0.001](https://forge.coreweave.com/wandb/maxrudolph/dppo/runs/horizons-mlp.xRLfcVJk-mlp-p1-e1-lr1e-3-101-eval). The matched joint-space and EigenDExplore PPO scores were 10 and 9 successes with returns of 27.75 and 18.02 respectively.
+
+On 1,024 saved initial observations, all final joint targets had absolute normalized magnitude at least 0.99. Each policy returned its own fixed command even after permuting observations or changing the sampling seed. Higher-rate saturation was visible at 19.66M steps and the lower-rate policy was nearly saturated at 39.32M. The actor parameters changed between checkpoints. These tests identify a failure mode on the probe set and cannot establish its sole cause. The private run directory holds matched-training.csv, matched-evaluation.csv, inspect_policy.py, sensitivity.log and five snapshots per run. Array 3675198 remained pending and unchanged.
+
+<a id="a032"></a>
+
+## A032 — 2026-12-13 12:18:36 -0600 — Test scratch MLP actor learning rates in two interactive allocations
+
+Started two independent three-A100 MLP runs after [A031](#a031) to test whether larger updates improve reorientation, leaving the [E003](experiment_logbook.md#e003) queue and stage unchanged.
+
+The actual EigenDExplore actor includes a 1,024-unit LSTM before two 512-unit MLP layers. The scratch diffusion MLP is feedforward. Both interactive runs predict and execute one target per tick, use seed 101 and train all 20 denoising steps. A private copy of the trainer accepts an actor learning rate. The 0.001 setting had the highest mean reward in eight single-GPU rollouts at each of 0.0003, 0.001 and 0.003. Compare it against 0.0001 with the same 0.001 critic rate.
+
+**In progress.** At 1,966,080 matched transitions, completed episodes contained 19 goals at 0.001 and six at 0.0001. In the second window the higher rate had a lower mean step reward (0.047 vs 0.104) and larger approximate KL (0.00050 vs 0.00013). Shorter episodes and sparse successes limit this comparison. No change to defaults. Each run targets 98,304,000 steps and the [shared evaluation protocol](../research/ls6/comparison.md). The private run directory contains the staged source, patches, launch commands, paired CSVs and checkpoint capture. See W&B project dppo, group `horizons-mlp.xRLfcVJk`.
+
+<a id="a031"></a>
+
+## A031 — 2026-12-13 12:08:11 -0600 — Separate prediction length from the scratch execution sweep
+
+Tested the [scratch study](experiment_logbook.md#e003) on two interactive nodes and staged two supplemental prediction controls without modifying queued array 3675198.
+
+Ran four 16-tick rollouts per single-GPU check, with 1,024 lanes. MLP predicted 1 or 8 targets and U-Net predicted 4 or 16, executing one each time. Both also executed eight at the original prediction length. Between 5.1% and 6.3% of targets in the eight-target probes were canceled after termination. The default 1,024-row minibatch gives 320 optimizer steps per rollout at execution length one and 40 at eight. Matched-count MLP probes at execution lengths 2, 4 and 8 used 512, 256 and 128 rows. At length eight the median last-minibatch approximate KL increased from 5.3e-8 to 2.5e-7. This is a short optimizer diagnostic with different minibatch noise.
+
+Both short-prediction controls completed two synchronized three-rank rollouts (98,304 transitions per condition). At seed 202 the MLP succeeded in one of 1,024 evaluation episodes and the U-Net in zero. These are pipeline checks only. Verified all ten launch commands, action ordering, cancellation masks, gradients and simulator counts. The two additional tasks were tested in a separate stage. No submission, cancellation or changes to the original stage.
 
 <a id="a030"></a>
 
