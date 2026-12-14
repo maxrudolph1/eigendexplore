@@ -6,10 +6,27 @@ The former DPPO entries E001 and E002 correspond to [E003](#e003) and [E004](#e0
 
 ## Table of contents
 
+- [E005 — Distill a recurrent DeXtreme PPO expert into diffusion MLPs](#e005)
 - [E004 — Scratch MLP saturation and execution horizons on DeXtreme](#e004)
 - [E003 — DeXtreme scratch DPPO at four execution horizons](#e003)
 - [E002 — DeXtreme cube reorientation at one billion steps per condition](#e002)
 - [E001 — EgoStand 6 Hz diffusion pretraining for Allegro](#e001)
+
+<a id="e005"></a>
+
+## E005 — 2026-12-14 11:45:34 -0600 — Distill a recurrent DeXtreme PPO expert into diffusion MLPs
+
+The best frozen student succeeded in 54.52% of 3,072 fresh episodes, compared with 66.76% for its recurrent PPO teacher.
+
+We collected 12,582,912 training transitions and 1,048,576 validation transitions from the [joint-absolute PPO control](#e002) at 1,000,734,720 environment steps. Each of 12 diffusion MLPs trained for 20,000 behavior cloning updates. We evaluated 21 configurations without RL fine-tuning.
+
+![Success by observation history, denoising depth and execution length on DeXtreme](ppo-distillation/screen.png)
+
+The [seed 202 screen](ppo-distillation/scores.csv) favored longer observation histories and replanning every tick. For the four-step student predicting eight targets, executing just the first reached the goal in 314 of 1,024 episodes. Executing all eight reached it in 50.
+
+On [three additional seeds](ppo-distillation/followup.csv), the one-, two- and four-step students scored 54.52%, 50.49% and 44.79% respectively. All three used 16 observation frames and predicted and executed one target at 30 Hz. The two-step student is the strongest tested starting point for comparing a trainable final step with a trainable full chain. These results cover one training seed and cannot establish how well the students will fine-tune.
+
+See [A036](agent_logbook.md#a036) and the [guide, dataset audit and reproduction commands](ppo-distillation.md). Regenerate the plot with `python research/ppo_bc/plot.py docs/ppo-distillation/scores.csv` from the repository root.
 
 <a id="e004"></a>
 

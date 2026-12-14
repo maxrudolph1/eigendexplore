@@ -167,6 +167,8 @@ git submodule update --init --recursive research/dppo
 
 Run DPPO commands from `research/dppo` using its
 [dexterous training guide](docs/dexterous-dppo.md).
+The [PPO distillation guide](docs/ppo-distillation.md) covers expert data collection,
+diffusion behavior cloning and closed-loop evaluation.
 For DPPO changes, commit and push inside the submodule first. Then run
 `git add research/dppo` in this repository and commit the updated pin.
 

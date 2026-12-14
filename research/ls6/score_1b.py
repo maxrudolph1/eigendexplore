@@ -24,21 +24,25 @@ def ppo_actor(args, ck, width):
     model.to(args.device).eval()
     hidden = tuple(x.to(args.device) for x in model.get_default_rnn_state())
 
-    def predict(obs):
+    def predict(obs, reset=None):
         nonlocal hidden
+        if reset is not None:
+            hidden = tuple(x.masked_fill(reset[None, :, None], 0) for x in hidden)
         mu, _, _, hidden = model.a2c_network({"obs": model.norm_obs(obs["policy"]),
                                               "rnn_states": hidden, "seq_length": 1})
         return mu[:, None].clamp(-1, 1)
     return predict
 
 
-def evaluate(args, torch):
+def evaluate(args, torch, student_factory=None):
     from env.dextreme import make_dextreme
     from env.dexterous_dppo import build_model, condition, scratch_actor
     from env.egostand_bc import load_actor, JointHistoryEnv
-    control = args.run.name in CONTROLS
+    control = student_factory is None and args.run.name in CONTROLS
     ck = torch.load(args.checkpoint, map_location="cpu", weights_only=not control)
-    if control:
+    if student_factory is not None:
+        steps = 0  # Offline BC has taken no RL steps.
+    elif control:
         steps = ck["epoch"] * 49152
         assert steps == ck["frame"]
     else:
@@ -56,7 +60,9 @@ def evaluate(args, torch):
         np.save(args.output.with_suffix(".initial.npy"), obs["policy"].cpu().numpy())
         initial = hashlib.sha256(obs["policy"].cpu().numpy().tobytes()).hexdigest()
         width = obs["policy"].shape[-1]
-        if control:
+        if student_factory is not None:
+            predict = student_factory(ck, obs, args.device, args.execute)
+        elif control:
             predict = ppo_actor(args, ck, width)
         else:
             args.act_steps = execution["act_steps"]
@@ -85,6 +91,8 @@ def evaluate(args, torch):
         names = ("return", "length", "goals") + TERMS
         totals = torch.zeros((len(names), args.num_envs), dtype=torch.float64, device=args.device)
         for t in range(args.cap):
+            if student_factory is not None:
+                predict.observe(obs)
             if not t or offset == actions.shape[1]:
                 simulation_rng = torch.cuda.get_rng_state()
                 torch.cuda.set_rng_state(policy_rng)
@@ -126,8 +134,9 @@ if __name__ == "__main__":
     for flag in ("run", "checkpoint", "output"):
         parser.add_argument("--" + flag, type=Path, required=True)
     parser.add_argument("--steps", type=int)
+    parser.add_argument("--seed", type=int, default=202)
     args = parser.parse_args()
-    args.seed, args.cap, args.num_envs = 202, 480, 1024
+    args.cap, args.num_envs = 480, 1024
     args.device, args.mock = "cuda:0", False
     ed = Path(os.environ["ED"])
     args.bundle = ed / "allegro1024"

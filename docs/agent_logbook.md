@@ -6,6 +6,7 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 
 ## Table of contents
 
+- [A036 — Collect PPO demonstrations and compare frozen diffusion students](#a036)
 - [A035 — Consolidate DPPO research documentation in EigenDExplore](#a035)
 - [A034 — Diagnose saturation and two-action execution in scratch DPPO](#a034)
 - [DPPO-A030 — Test clean prediction and masked joint likelihoods on DeXtreme](#dppo-a030)
@@ -71,6 +72,16 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 - [DPPO-A003 — Add a standalone evaluation workflow](#dppo-a003)
 - [DPPO-A002 — Simplify pre-training data and support observation history](#dppo-a002)
 - [DPPO-A001 — Release the initial DPPO implementation](#dppo-a001)
+
+<a id="a036"></a>
+
+## A036 — 2026-12-14 11:34:59 -0600 — Collect PPO demonstrations and compare frozen diffusion students
+
+Distilled the final vanilla PPO checkpoint into 12 diffusion MLPs and scored 21 execution settings on DeXtreme after [A034](#a034). See [E005](experiment_logbook.md#e005) for the results.
+
+Collected 12,582,912 training transitions and 1,048,576 held-out transitions in allocation 3673069. Each action matched the next observation’s command field. Ran four groups of three students, one per A100, for 20,000 BC updates each. See the [guide, results and reproduction commands](ppo-distillation.md) and [per-run W&B links](ppo-distillation/scores.csv). Verified 12 training histories and 33 evaluations against W&B. The repeat wrapper stopped during a logging edit. Completed the remaining four-step evaluations separately and checked every result.
+
+On [three fresh evaluation seeds](ppo-distillation/followup.csv) with 3,072 episodes per policy, the teacher reached 66.76% success. With 16 frames and 30 Hz replanning, one, two and four denoising steps reached 54.52%, 50.49% and 44.79% respectively. A single training seed limits generalization. The two-step actor supports a final-step versus full-chain comparison. All saved policies passed action equivalence and rollout likelihood checks under the tested suffixes. No RL fine-tuning or batch submissions were performed.
 
 <a id="a035"></a>
 
