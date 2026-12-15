@@ -6,6 +6,13 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 
 ## Table of contents
 
+- [A043 — Archive hand training scripts and matched experiment snapshots](#a043)
+- [A042 — Launch paired vanilla and EigenDExplore PPO on corrected Wuji and Sharpa hosts](#a042)
+- [A041 — Isolate hand self-collisions and launch a local Allegro PPO control](#a041)
+- [A040 — Prepare retrieval and replay of the billion-step Allegro teacher](#a040)
+- [A039 — Render Allegro, Wuji and Sharpa PPO replays near 200M steps](#a039)
+- [A038 — Restart Wuji and Sharpa PPO with online W&B tracking](#a038)
+- [A037 — Train billion-step DeXtreme PPO policies on Wuji and Sharpa](#a037)
 - [A036 — Collect PPO demonstrations and compare frozen diffusion students](#a036)
 - [A035 — Consolidate DPPO research documentation in EigenDExplore](#a035)
 - [A034 — Diagnose saturation and two-action execution in scratch DPPO](#a034)
@@ -72,6 +79,80 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 - [DPPO-A003 — Add a standalone evaluation workflow](#dppo-a003)
 - [DPPO-A002 — Simplify pre-training data and support observation history](#dppo-a002)
 - [DPPO-A001 — Release the initial DPPO implementation](#dppo-a001)
+
+<a id="a043"></a>
+
+## A043 — 2026-12-15 11:16:17 -0600 — Archive hand training scripts and matched experiment snapshots
+
+Archived the [research scripts](../research/dextreme_hands/README.md) and logged [original contacts](experiment_logbook.md#e006), [frozen probes](experiment_logbook.md#e007) and [paired training](experiment_logbook.md#e008) on main from `c6b1171`.
+
+Rebuilt from cached pinned assets in a temporary workspace. Both URDFs, four simulator task files, exported Eigen settings and metadata matched the running copies byte for byte. Reproduced all plots from the CSV, checked Python and Bash syntax and validated logbook links. The portable launcher requires a compatible pysdf installation. The cluster jobs used an isolated import workaround. No new GPU runs were launched for this archive. The pre-existing DPPO checkout, audit files and retargeting handoff remain separate.
+
+At the December 15 snapshot all seven jobs were active. Check `sacct -X -j 150804,150974,151078 -o JobID,State,Elapsed` and the evaluation files described in [A038](#a038), [A041](#a041) and [A042](#a042) before reporting final results.
+
+<a id="a042"></a>
+
+## A042 — 2026-12-14 23:02:06 -0600 — Launch paired vanilla and EigenDExplore PPO on corrected Wuji and Sharpa hosts
+
+Started four fresh recurrent PPO runs with the targeted palm exclusions from [A041](#a041), leaving the previous policies and hosts unchanged.
+
+Slurm array `151078` in task order runs [Wuji joint_absolute](https://forge.coreweave.com/wandb/maxrudolph/dppo/runs/dex1b-corrected-151078-wuji-joint_absolute-101), [Wuji eigendexplore](https://forge.coreweave.com/wandb/maxrudolph/dppo/runs/dex1b-corrected-151078-wuji-eigendexplore-101), [Sharpa joint_absolute](https://forge.coreweave.com/wandb/maxrudolph/dppo/runs/dex1b-corrected-151078-sharpa-joint_absolute-101), [Sharpa eigendexplore](https://forge.coreweave.com/wandb/maxrudolph/dppo/runs/dex1b-corrected-151078-sharpa-eigendexplore-101). Both arms use absolute joint targets, seed 101, 3,072 environments, 16 ticks per rollout and 20,360 epochs (1,000,734,720 steps per policy). The saved simulator configs match within each pair except for run names. Each isolated host excludes only the [diagnosed pairs](dextreme-hand-diagnostics.md), four on Wuji and one on Sharpa.
+
+Exported nine EgoSuite directions per hand in simulator joint order and half-range units, including the Sharpa permutation. EigenDExplore uses spectrum power 1, initial IID sigma and Eigen RMS of sqrt(0.5), and zero temporal correlation. On allocation 147754 both 98,304-step pilots saved matching bases, updated all nine log scales and loaded for deterministic evaluation on 1,024 lanes with seed 202. These checks establish integration only.
+
+In the private `eigendexplore/embodiments-20261214/corrected-ppo` directory, use `bash check.sh 151078` for status and `bash submit.sh` for a fresh replicate. The directory contains `prepare.py`, the isolated hosts, settings and evaluation scripts. Checkpoints are scheduled every 400 epochs in `runs/<hand>-<method>-151078/nn/`. At 23:05:40 -0600 all four were running. The first 983,040-step W&B rows matched local performance measurements and included finite actor loss, critic loss and KL. No performance conclusion yet.
+
+<a id="a041"></a>
+
+## A041 — 2026-12-14 17:53:47 -0600 — Isolate hand self-collisions and launch a local Allegro PPO control
+
+Isolated palm contacts that block Wuji finger flexion and Sharpa thumb motion, and started a fresh [Allegro PPO control](https://forge.coreweave.com/wandb/maxrudolph/dppo/runs/dex1b-150974-allegro-joint-absolute-101) for [A038](#a038).
+
+See the [diagnostic report and rerun instructions](dextreme-hand-diagnostics.md). Allocation 147754 ran the frozen-policy and scripted probes on private host copies using the [A039](#a039) checkpoints. Two seeds showed better Wuji retention with four collision exclusions but no consistent improvement in goal progress. Sharpa thumb tracking improved in isolation without a clear retention gain. The 203 selective probe failed saving its output and was replaced with corrected runs. A broad source substitution in the first cube probe was caught before analysis and corrected for 206b and 207. No training job received collision changes.
+
+At main `c6b1171` launched `150974_0` with the original Allegro asset and pose, native absolute mapping, 3,072 lanes, 16 ticks, seed 101, 20,360 epochs and the same tracker group as Wuji and Sharpa. Verified the saved training configurations and matched the first 983,040-step W&B row to local metrics. Use `bash check.sh` and `tracking/bin/python verify_wandb.py 150974` in the private `eigendexplore/embodiments-20261214/allegro-control` directory. Checkpoints will appear in `runs/allegro-150974/nn/` every 400 epochs. Only use `bash submit.sh` for an independent rerun. All three jobs remain active. Compare the new control at epoch 4,000 when available.
+
+<a id="a040"></a>
+
+## A040 — 2026-12-14 17:44:33 -0600 — Prepare retrieval and replay of the billion-step Allegro teacher
+
+Prepared a replay launcher for the [A036](#a036) Allegro teacher, pending authenticated access to its LS6 checkpoint.
+
+The [collection manifest](ppo-distillation/dataset.json) identifies epoch 20,360, 1,000,734,720 frames and the expected SHA-256. The original W&B run retains history only. No matching checkpoint was found in the local run directories or on Drive. In the private [A039](#a039) artifact directory, run `bash teacher/run.sh` in an authenticated terminal or pass the checkpoint path as the first argument. The launcher tries the shared LS6 work directory via Vista, verifies the file and renders four lanes at seed 202. Checked syntax, rejection of an incorrect file and the renderer with a local 199M trajectory. TACC requires interactive authentication. The download and the 1B replay remain unverified.
+
+<a id="a039"></a>
+
+## A039 — 2026-12-14 17:39:26 -0600 — Render Allegro, Wuji and Sharpa PPO replays near 200M steps
+
+Rendered a comparison and three individual videos from simulator states for the [Wuji and Sharpa runs](#a038) and a local Allegro PPO control.
+
+Used the two epoch 4,000 checkpoints from array 150804 (196,608,000 steps) and epoch 3,040 from the local 4,096-lane Allegro run `long-20261213` (199,229,440 steps). The original LS6 teacher checkpoint from [A036](#a036) was unavailable locally. Ran frozen recurrent PPO at seed 202 with fixed play ADR and EMA 0.1878. Saved 360 ticks from 384 lanes per hand. Selected lanes 4, 375, 1 and 3 for examples of rotation, goal changes and drops. These selections cannot estimate success rates. The simulation stops contributing frames at each lane's first terminal event.
+
+In the private artifact folder `eigendexplore/embodiments-20261214/videos`, see `README.md` for environment variables, `comparison.mp4` and the three hand-named MP4s. With the saved trajectories, run `env/bin/python movie.py` followed by `env/bin/python verify.py` in a copy of the folder. Verified pose finiteness, unit quaternions and decoding of all four 842-frame videos at 30 Hz. Completed without modifying either trainer.
+
+<a id="a038"></a>
+
+## A038 — 2026-12-14 12:27:02 -0600 — Restart Wuji and Sharpa PPO with online W&B tracking
+
+Stopped the local-only [A037](#a037) jobs at the user's request and restarted both policies from zero with online W&B tracking required before PPO starts.
+
+Slurm cancelled array 150801 after 6 minutes 23 seconds. The original performance and TensorBoard logs remain in the private `eigendexplore/embodiments-20261214` directory. Array 150804 uses the same seed, settings and step budget. Both tasks started on separate A40s on node 002. The private `logged.py` launcher creates [Wuji 150804_0](https://forge.coreweave.com/wandb/maxrudolph/dppo/runs/dex1b-150804-wuji-joint-absolute-101) and [Sharpa 150804_1](https://forge.coreweave.com/wandb/maxrudolph/dppo/runs/dex1b-150804-sharpa-joint-absolute-101) under `maxrudolph/dppo`, group `dex1b-150804`. It uses [the shared tracker](../research/ls6/track_1b.py) to join training statistics with PPO diagnostics every 983,040 transitions. Final fixed-play metrics go under `eval/`. Checkpoints stay on the cluster.
+
+From the artifact directory run `bash check.sh` and `tracking/bin/python verify_wandb.py 150804`. Use `runs/<hand>-150804/nn/` for checkpoints and `<hand>-150804/evaluation.json` for final scores. At 12:32 CST the W&B API returned both 983,040-step rows. All shared performance fields matched the local files within numerical tolerance. Actor loss, central critic loss and KL were finite. The local trackers reached three windows for Wuji and two for Sharpa. Explicit W&B steps can buffer the latest row until the next log call. Training continues and final scoring is pending.
+
+<a id="a037"></a>
+
+## A037 — 2026-12-14 12:19:52 -0600 — Train billion-step DeXtreme PPO policies on Wuji and Sharpa
+
+Launched two recurrent joint-absolute PPO runs from scratch on the DeXtreme cube task, matching the [Allegro teacher](#a036) budget of 20,360 epochs × 3,072 lanes × 16 ticks = 1,000,734,720 transitions per hand.
+
+Used main at `c6b1171`, seed 101 and private copies of the release-patched IsaacGymEnvs `aeed298` host in the cluster artifact directory `eigendexplore/embodiments-20261214`. The public preset remains Allegro-only. Used the right-hand URDF revisions from the [Wuji](../src/action_bench/assets/wuji/retarget.json) and [Sharpa](../src/action_bench/assets/sharpa/retarget.json) recipes. Adapted native joint scaling, ADR noise dimensions, palm and five fingertip handles, and wrist orientation. The cube starts 85 mm along negative world Y and 68 mm above the wrist before randomization. Clamped the zero reference to joint limits and retained the host actuator gains and effort setting. These settings have no hardware calibration. The simulator orders in `host-*/joint_order.json` govern actions and joint observations. No Eigen basis or DPPO initialization is involved.
+
+Cancelled pending pilot array 150800 and ran the checks in interactive allocation 147754. A shared Triton cache required a newer glibc, so each run now compiles in its own directory. Both simulators loaded 26 collision shapes and five distal sensors. Wuji has 20 actions and 58 actor inputs. Sharpa has 22 and 62.
+
+Both 983,040-step pilots saved checkpoints. After adding the simulator environment’s Ninja executable to the scoring path, strict restore and reward checks passed. In 1,024 fixed-play episodes each, Wuji reached a goal twice and Sharpa once. These are pipeline checks only.
+
+Production array `150801_0` (Wuji) and `150801_1` (Sharpa) started on separate A40s. Both wrote finite metrics through at least 983,040 transitions by 12:22 CST. From the artifact directory use `bash check.sh` for status and `bash submit.sh` only for a fresh reproduction. The launcher, source revisions, simulator adaptations, logs and scoring scripts are archived there. Each job saves every 400 epochs under `runs/<hand>-150801/nn/` and scores epoch 20,360 using seed 202, fixed play settings and 1,024 first episodes capped at 480 ticks. Check `<hand>-150801/evaluation.json` and the `evaluation_complete` marker before claiming completion. Training metrics retain repeated terminal flags. The pre-existing DPPO checkout at `fb6c91f`, audit files and retargeting handoff were untouched.
 
 <a id="a036"></a>
 
