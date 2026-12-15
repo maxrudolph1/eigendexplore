@@ -6,6 +6,11 @@ The former DPPO entries E001 and E002 correspond to [E003](#e003) and [E004](#e0
 
 ## Table of contents
 
+- [E013 — Replay selected DeXtreme episodes across policy architectures](#e013)
+- [E012 — Score all 17 distilled policies through natural termination](#e012)
+- [E011 — Measure the effect of truncating PPO evaluation at 480 ticks](#e011)
+- [E010 — Match the recurrent PPO action network across BC students](#e010)
+- [E009 — Distill PPO into a direct feedforward policy](#e009)
 - [E008 — Compare vanilla and EigenDExplore PPO after selective exclusions](#e008)
 - [E007 — Test palm contacts with scripted motion and frozen PPO](#e007)
 - [E006 — Compare recurrent PPO on Allegro, Wuji and Sharpa](#e006)
@@ -14,6 +19,76 @@ The former DPPO entries E001 and E002 correspond to [E003](#e003) and [E004](#e0
 - [E003 — DeXtreme scratch DPPO at four execution horizons](#e003)
 - [E002 — DeXtreme cube reorientation at one billion steps per condition](#e002)
 - [E001 — EgoStand 6 Hz diffusion pretraining for Allegro](#e001)
+
+<a id="e013"></a>
+
+## E013 — 2026-12-15 11:15:15 -0600 — Replay selected DeXtreme episodes across policy architectures
+
+All six policies in the comparison kept rotating the cube for 20 seconds in lane 9, while four ended early in lane 0.
+
+We captured fresh rollouts at seed 303 for the PPO teacher and all 26 student settings. Each clip uses measured hand and cube poses at 30 Hz. The two shared lanes were selected for viewing. The third panel in each individual clip shows the longest surviving example among the other 62 recorded lanes. A terminal frame stays visible after an episode ends.
+
+![Goals earned by each policy in the two selected comparison lanes](ppo-distillation/e013.png)
+
+In lane 0 the teacher earned 12 goals and recurrent one-step diffusion earned eight. The feedforward one-step student ended after 87 ticks with no goal. These examples illustrate variation within the [full study](#e012). Use the three-seed results for policy rankings. All 28 videos decoded successfully. See the [comparison](ppo-distillation/videos/comparison.mp4), [example counts](ppo-distillation/video-examples.csv) and [video index and commands](ppo-distillation/videos/README.md).
+
+Backfilled on December 15, 2026 from [A042](agent_logbook.md#a042) and the saved results in `69f715c`. The heading uses the original agent record time.
+
+<a id="e012"></a>
+
+## E012 — 2026-12-15 11:01:28 -0600 — Score all 17 distilled policies through natural termination
+
+Recurrent one-step diffusion had the highest mean return at 4,561.37, compared with 4,326.56 for the PPO teacher and 4,072.24 for recurrent direct BC.
+
+Following [E011](#e011), we evaluated 26 execution settings on seeds 303, 404 and 505, with 1,024 first episodes per seed. All 79,872 student episodes terminated naturally. Checks verified the reward components and goal counts. The teacher reference comes from the duration audit.
+
+![Full-episode return for the teacher, four recurrent students and the highest-return feedforward student, with points for individual simulator seeds](ppo-distillation/e012.png)
+
+The best feedforward student averaged 1,785.36. All five multi-target checkpoints earned their highest return when replanning every tick. Two- and four-step recurrent diffusion each varied by more than 1,600 return across simulator seeds. One training seed limits claims about the ranking. Use these results for sustained performance comparisons. See the [summary](ppo-distillation/full-summary.csv), [individual seeds](ppo-distillation/full-seeds.csv), [reproduction commands](ppo-distillation/full.md#reproduction) and [videos](#e013).
+
+Backfilled on December 15, 2026 from [A041](agent_logbook.md#a041) and the saved results in `69f715c`. The heading uses the original agent record time.
+
+<a id="e011"></a>
+
+## E011 — 2026-12-15 10:30:07 -0600 — Measure the effect of truncating PPO evaluation at 480 ticks
+
+On the same 3,072 teacher trajectories, mean return rose from 1,276.73 at tick 480 to 4,326.56 at natural termination.
+
+The original teacher evaluation averaged 1,300.93 and cut off 1,665 active episodes. The training logger reported 4,241.04 at the last checkpoint. Each successful cube rotation restarts the timeout, so long episodes can continue accumulating rewards. We reran the frozen teacher on 1,024 lanes per seed (303, 404, 505), retaining cumulative totals every 480 ticks and at termination.
+
+![Teacher return increases with the scoring horizon, approaching 4,327 by native termination](ppo-distillation/e011.png)
+
+Goals rose from 4.47 to 15.11 per episode while the number of episodes reaching at least one goal stayed at 2,046. Every lane finished by tick 3,840. The fresh simulator uses mean actions and initial randomization and smoothing settings, so the score need not match the rolling training average. See the [duration measurements](ppo-distillation/teacher-duration.csv), [audit procedure](agent_logbook.md#a040) and [full scoring commands](ppo-distillation/full.md#reproduction).
+
+Backfilled on December 15, 2026 from [A040](agent_logbook.md#a040) and the saved results in `69f715c`. The heading uses the original agent record time.
+
+<a id="e010"></a>
+
+## E010 — 2026-12-15 10:21:35 -0600 — Match the recurrent PPO action network across BC students
+
+Recurrent direct BC and two-step diffusion differed by just one successful episode out of 3,072 at the 480-tick cutoff.
+
+Four students shared a 1,024-unit LSTM, layer normalization and two 512-unit ELU layers (5,205,008 parameters). Diffusion added noisy actions and timestep codes to the recurrent features with no learned embedding. Direct and one-, two- and four-step students started from the same initialization and saw the same 40,415,546 targets including repeats over 20,000 updates. Each update sampled 128 sequences of up to 16 ticks. Memory carried across sequences until reset. Teacher action replay MAE was below 0.000001.
+
+![Capped returns for the PPO teacher and four matched recurrent students](ppo-distillation/e010.png)
+
+Mean returns clustered between 1,269 and 1,301. Success meant at least one goal, so it missed additional rotations in sustained episodes. [E011](#e011) explains why the cutoff matters. See the [per-seed metrics](ppo-distillation/recurrent.csv), [architecture and commands](ppo-distillation.md#matched-recurrent-policies) and [full comparison](#e012).
+
+Backfilled on December 15, 2026 from [A039](agent_logbook.md#a039) and the saved results in `69f715c`. The heading uses the original agent record time.
+
+<a id="e009"></a>
+
+## E009 — 2026-12-15 10:11:34 -0600 — Distill PPO into a direct feedforward policy
+
+The direct MLP reached at least one goal in 55.27% of capped episodes, compared with 54.52% for one-step diffusion.
+
+We reused the [E005 demonstrations](#e005) from the Allegro joint-absolute PPO teacher at epoch 20,360. Both students used 16 observations, two 512-unit Mish layers and one command per tick. Direct BC minimized action MSE for 20,000 AdamW updates with batch size 2,048 and seed 101. The held-out action MAE was 0.1896 versus 0.1862 for one-step diffusion.
+
+![Capped mean returns for the teacher, direct MLP and one-step diffusion MLP](ppo-distillation/e009.png)
+
+Across seeds 303, 404 and 505, direct BC scored 1,698 successes in 3,072 episodes but earned slightly less return than one-step diffusion (827.28 versus 841.05). The 480-tick limit shortened long episodes. Seed 202 was a separate screen. See the [direct scores](ppo-distillation/direct.csv), [diffusion scores](ppo-distillation/followup.csv), [commands](ppo-distillation.md#direct-behavior-cloning) and [full episodes](#e012).
+
+Backfilled on December 15, 2026 from [A038](agent_logbook.md#a038) and the saved results in `69f715c`. The heading uses the original agent record time.
 
 <a id="e008"></a>
 
@@ -56,6 +131,8 @@ Recorded December 15 from the [measured windows](experiments/e006-e008-training.
 ## E005 — 2026-12-14 11:45:34 -0600 — Distill a recurrent DeXtreme PPO expert into diffusion MLPs
 
 The best frozen student succeeded in 54.52% of 3,072 fresh episodes, compared with 66.76% for its recurrent PPO teacher.
+
+**December 15 follow-up.** These scores used a 480-tick cutoff. See the [duration audit](#e011) and [complete episode results](#e012) for the teacher and all students.
 
 We collected 12,582,912 training transitions and 1,048,576 validation transitions from the [joint-absolute PPO control](#e002) at 1,000,734,720 environment steps. Each of 12 diffusion MLPs trained for 20,000 behavior cloning updates. We evaluated 21 configurations without RL fine-tuning.
 

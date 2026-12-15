@@ -1,0 +1,13 @@
+policy,lane,ticks_shown,goals,ended
+teacher,9,600,10,0
+teacher,0,600,12,0
+lstm-d0,9,600,10,0
+lstm-d0,0,194,4,1
+lstm-d1,9,600,8,0
+lstm-d1,0,600,8,0
+lstm-d2,9,600,10,0
+lstm-d2,0,272,4,1
+lstm-d4,9,600,8,0
+lstm-d4,0,171,3,1
+h16-d1-p1,9,600,8,0
+h16-d1-p1,0,87,0,1

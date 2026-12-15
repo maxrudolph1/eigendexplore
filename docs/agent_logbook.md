@@ -6,6 +6,7 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 
 ## Table of contents
 
+- [A050 — Backfill the Allegro distillation experiments and replay examples](#a050)
 - [A049 — Reconcile the hand experiments and Allegro distillation records](#a049)
 - [A043 — Archive hand training scripts and matched experiment snapshots](#a043)
 - [A042 — Render the PPO teacher and all distilled policies](#a042)
@@ -85,6 +86,14 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 - [DPPO-A003 — Add a standalone evaluation workflow](#dppo-a003)
 - [DPPO-A002 — Simplify pre-training data and support observation history](#dppo-a002)
 - [DPPO-A001 — Release the initial DPPO implementation](#dppo-a001)
+
+<a id="a050"></a>
+
+## A050 — 2026-12-15 11:30:52 -0600 — Backfill the Allegro distillation experiments and replay examples
+
+Recorded [E009](experiment_logbook.md#e009) through [E013](experiment_logbook.md#e013) using the original A038–A042 timestamps and preserved the [E005](experiment_logbook.md#e005) screen with a dated follow-up.
+
+Recomputed the means from the score tables and extracted goal counts through first termination or 600 ticks from the seed-303 captures. Run `python research/ppo_bc/plot_logbook.py` to rebuild the five figures. The [full evaluation](experiment_logbook.md#e012) is the comparison for sustained performance. Further training seeds would help assess the rankings. No new training or evaluation runs were needed.
 
 <a id="a049"></a>
 
