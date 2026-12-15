@@ -6,6 +6,11 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 
 ## Table of contents
 
+- [A042 — Render the PPO teacher and all distilled policies](#a042)
+- [A041 — Reevaluate all distilled policies through native termination](#a041)
+- [A040 — Trace the PPO training and evaluation return gap](#a040)
+- [A039 — Compare direct and diffusion BC with the PPO recurrent architecture](#a039)
+- [A038 — Distill the Allegro PPO teacher into a deterministic MLP](#a038)
 - [A036 — Collect PPO demonstrations and compare frozen diffusion students](#a036)
 - [A035 — Consolidate DPPO research documentation in EigenDExplore](#a035)
 - [A034 — Diagnose saturation and two-action execution in scratch DPPO](#a034)
@@ -72,6 +77,48 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 - [DPPO-A003 — Add a standalone evaluation workflow](#dppo-a003)
 - [DPPO-A002 — Simplify pre-training data and support observation history](#dppo-a002)
 - [DPPO-A001 — Release the initial DPPO implementation](#dppo-a001)
+
+<a id="a042"></a>
+
+## A042 — 2026-12-15 11:15:15 -0600 — Render the PPO teacher and all distilled policies
+
+The [video index](ppo-distillation/videos/README.md) contains a synchronized six-policy comparison and 27 individual clips for the teacher and every [A041](#a041) student setting.
+
+The recording script replayed the frozen policies with simulator seed 303, capturing the first 64 lanes for 600 control ticks. The renderer uses measured poses and scales at 30 Hz. The comparison shows two selected lanes, including early terminations. The individual videos also show a long example. Use the [complete scores](ppo-distillation/full.md) for quantitative comparisons. FFmpeg decoded all 17,400 frames, and visual checks covered target placement, goal counters and held terminal frames. See the [recording commands](ppo-distillation/videos/README.md#reproduction) to repeat the capture.
+
+<a id="a041"></a>
+
+## A041 — 2026-12-15 11:01:28 -0600 — Reevaluate all distilled policies through native termination
+
+All 17 BC checkpoints completed 26 execution settings across three simulator seeds with 79,872 student episodes and zero truncations.
+
+The [results and reproduction commands](ppo-distillation/full.md) use the [A040 teacher audit](#a040) as reference. The highest mean return came from recurrent one-step diffusion (4,561.37), followed by recurrent four-step diffusion (4,359.92). The teacher averaged 4,326.56, recurrent two-step diffusion 4,106.06 and recurrent direct BC 4,072.24. The best feedforward student averaged 1,785.36. Replanning each tick gave the highest return for all five multi-target checkpoints. The [per-seed scores](ppo-distillation/full-seeds.csv) show substantial variation. More training seeds are needed to assess the ranking.
+
+The shared scorer and student CLI support `--full` and retain their historical defaults. All 78 student scores and three teacher scores passed the [report checks](../research/ppo_bc/report_full.py), including reward decomposition, native termination and goal counts. The original capped outputs remain separate. No weights changed.
+
+<a id="a040"></a>
+
+## A040 — 2026-12-15 10:30:07 -0600 — Trace the PPO training and evaluation return gap
+
+The 480-tick cutoff explains the low teacher return in [A039](#a039), with [the same trajectories](ppo-distillation/teacher-duration.csv) averaging 1,276.73 at the cutoff and 4,326.56 through termination.
+
+Verified the final TensorBoard reward (4,241.04), episode length (1,154.03), teacher identity and saved action smoothing (0.167425). For the [audit](ppo-distillation.md#interpreting-episode-return), run the teacher branch of [repeat.sh](../research/ppo_bc/repeat.sh) in a fresh directory with a private copy of [score_1b.py](../research/ls6/score_1b.py) setting the cap to 12,000 and recording cumulative totals every 480 ticks and at completion. All lanes finished by 3,840 ticks and reward component checks passed. The original scorer and student evaluations are unchanged. Full-episode student comparisons remain open.
+
+<a id="a039"></a>
+
+## A039 — 2026-12-15 10:21:35 -0600 — Compare direct and diffusion BC with the PPO recurrent architecture
+
+Direct BC reached 67.15% success and diffusion students reached 66.80–67.19% using the PPO teacher’s recurrent action architecture on the [original demonstration split](experiment_logbook.md#e005).
+
+The [matched comparison and commands](ppo-distillation.md#matched-recurrent-policies) extend [A038](#a038) with four 5,205,008-parameter actors trained from identical initialization on the same 40,415,546 targets over 20,000 updates. Teacher replay MAE was 5.58e-8. Recurrent reset checks passed and all checkpoints completed validation on 1,047,558 commands. The [scores](ppo-distillation/recurrent.csv) cover seeds 303, 404 and 505 and reuse the teacher evaluations. Diffusion conditions the same layers with fixed additive action and time inputs. One training seed and simulator variation limit ranking. Additional paired training seeds would help distinguish small differences.
+
+<a id="a038"></a>
+
+## A038 — 2026-12-15 10:11:34 -0600 — Distill the Allegro PPO teacher into a deterministic MLP
+
+Direct BC achieved 55.27% success across 3,072 follow-up episodes using the [same PPO demonstrations](experiment_logbook.md#e005) as the one-step diffusion student (54.52%).
+
+The [training and evaluation commands](ppo-distillation.md#direct-behavior-cloning) reproduce the 16-frame, single-target MLP with 20,000 updates and training seed 101. The [four simulator results](ppo-distillation/direct.csv) include a separate seed-202 screen (545/1,024). The saved model matched the diffusion run's normalization exactly, produced deterministic bounded commands after reload and reached validation MAE 0.1896. Run `bash run.sh 0 check` from `research/ppo_bc` to repeat the passing window, gradient, actor and suffix checks. Initial observations varied slightly across runs at common seeds. Additional training seeds would help resolve the small success difference. This feedforward baseline leaves the teacher's recurrent architecture untested as a BC student.
 
 <a id="a036"></a>
 
