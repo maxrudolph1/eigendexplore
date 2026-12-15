@@ -4,6 +4,7 @@ import argparse
 from pathlib import Path
 
 import torch
+
 from student import normalize, restore
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -12,7 +13,7 @@ root = parser.parse_args().root
 x = torch.load(root / "data/valid.pt", weights_only=True, mmap=True, map_location="cpu")
 torch.set_num_threads(2)
 with torch.no_grad():
-    for path in sorted(root.glob("h*-d*-p*/checkpoint.pt")):
+    for path in sorted(root.glob("h*-d[0-9]*-p*/checkpoint.pt")):
         ck = torch.load(path, map_location="cpu", weights_only=True)
         cfg = ck["config"]
         assert ck["update"] == cfg["steps"]

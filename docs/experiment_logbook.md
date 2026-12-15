@@ -25,7 +25,7 @@ At 432,537,600 steps Wuji vanilla PPO averaged 7.27 goals per 1,000 training ste
 
 Panels use different vertical scales. Over the same final 19,660,800 steps, [original-contact controls](#e006) averaged 0.0042 for Wuji, 0.0084 for Sharpa and 4.66 for Allegro. The large Wuji gain accompanied the [four contact exclusions](#e007). This single seed does not establish a general exploration advantage or hardware fidelity.
 
-Recorded December 15 from [training windows](experiments/e006-e008-training.csv) and [A042 with all four W&B links](agent_logbook.md#a042). Array 151078 started fresh with the E006 schedule. Within each hand both arms use the same exclusions and absolute targets. EigenDExplore adds nine learned exploration scales, initial IID sigma and Eigen RMS of sqrt(0.5), spectrum power one and zero temporal correlation. All four jobs were active. Final fixed-play scoring is pending. See the [reproduction commands and checkpoint layout](../research/dextreme_hands/README.md).
+Recorded December 15 from [training windows](experiments/e006-e008-training.csv) and [A048 with all four W&B links](agent_logbook.md#a048). Array 151078 started fresh with the E006 schedule. Within each hand both arms use the same exclusions and absolute targets. EigenDExplore adds nine learned exploration scales, initial IID sigma and Eigen RMS of sqrt(0.5), spectrum power one and zero temporal correlation. All four jobs were active. Final fixed-play scoring is pending. See the [reproduction commands and checkpoint layout](../research/dextreme_hands/README.md).
 
 <a id="e007"></a>
 
@@ -37,7 +37,7 @@ Selective exclusions improved Wuji retention at tick 120 from 51.4% to 77.5%, wh
 
 The [E006](#e006) actors at 196,608,000 steps ran with 400 first episodes per seed and condition. The groups used different initial lanes. Without the cube, selected Wuji knuckle and Sharpa thumb tracking errors fell sharply. With the cube, neither hand consistently improved angular progress. Retention alone did not establish reorientation ability.
 
-Recorded December 15 from the [probe report, counts and analysis commands](dextreme-hand-diagnostics.md) and [A041](agent_logbook.md#a041). The completed comparison uses seeds 206 and 207 and the corrected 206b probe. A failed seed 203 save and the earlier faulty probe are excluded. See [E008](#e008) for retraining.
+Recorded December 15 from the [probe report, counts and analysis commands](dextreme-hand-diagnostics.md) and [A047](agent_logbook.md#a047). The completed comparison uses seeds 206 and 207 and the corrected 206b probe. A failed seed 203 save and the earlier faulty probe are excluded. See [E008](#e008) for retraining.
 
 <a id="e006"></a>
 
@@ -49,7 +49,7 @@ With original contacts, Allegro reached 9.865 goals per 1,000 training steps whi
 
 The last 20 windows averaged 0.0046 for Wuji and 0.0073 for Sharpa. All three runs used seed 101, 3,072 environments, 16 ticks per rollout, absolute joint targets and 20,360 planned epochs. The [hand adaptations](agent_logbook.md#a037) changed the wrist orientation and cube start offset for Wuji and Sharpa. Gains were inherited from Allegro. These training counts include native reset behavior and cannot establish fixed-play success rates.
 
-Recorded December 15 from the [measured windows](experiments/e006-e008-training.csv), [Wuji and Sharpa restart](agent_logbook.md#a038) and [Allegro control](agent_logbook.md#a041). Array 150804 replaced cancelled local-only array 150801. Allegro started later as 150974_0. All were running at the snapshot. In the private `eigendexplore/embodiments-20261214` directory run `bash check.sh` and `(cd allegro-control && bash check.sh)`. See [E007](#e007) for the contact probes.
+Recorded December 15 from the [measured windows](experiments/e006-e008-training.csv), [Wuji and Sharpa restart](agent_logbook.md#a044) and [Allegro control](agent_logbook.md#a047). Array 150804 replaced cancelled local-only array 150801. Allegro started later as 150974_0. All were running at the snapshot. In the private `eigendexplore/embodiments-20261214` directory run `bash check.sh` and `(cd allegro-control && bash check.sh)`. See [E007](#e007) for the contact probes.
 
 <a id="e005"></a>
 

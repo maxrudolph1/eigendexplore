@@ -1,8 +1,18 @@
 # Distilling the DeXtreme PPO expert
 
-This study tests how well a diffusion MLP can imitate the recurrent vanilla PPO controller on Allegro cube reorientation before any reinforcement learning. The teacher is the final joint-absolute checkpoint at epoch 20,360 (1,000,734,720 transitions, training seed 101). Its [standard evaluation](../research/ls6/comparison.md) at simulator seed 202 scored 680 successes in 1,024 episodes, 4.43 goals per episode and 1,263.86 mean return.
+[Watch the six-policy comparison](ppo-distillation/videos/comparison.mp4) · [Browse all policy videos](ppo-distillation/videos/README.md)
+
+**[Full-episode results for all 17 students](ppo-distillation/full.md)** cover 26 execution settings. The recurrent one-step diffusion student averaged 4,561.37 return versus 4,326.56 for the PPO teacher and 4,072.24 for recurrent direct BC. The historical tables below retain the original 480-tick cutoff.
+
+This study tests how well behavior cloning can imitate the recurrent vanilla PPO controller on Allegro cube reorientation before any reinforcement learning. The teacher is the final joint-absolute checkpoint at epoch 20,360 (1,000,734,720 transitions, training seed 101). Its [standard evaluation](../research/ls6/comparison.md) at simulator seed 202 scored 680 successes in 1,024 episodes, 4.43 goals per episode and 1,263.86 mean return.
 
 See [experiment E005](experiment_logbook.md#e005) for the study record. The repository includes the collection manifests, audit, scores and W&B links. The simulator, raw demonstrations and model weights remain on cluster storage.
+
+## Interpreting episode return
+
+The tables below use **480-tick capped returns**. At the final PPO checkpoint the training logger reported a rolling return of 4,241.04 over 1,154.03 ticks on average. In the original three-seed evaluation, 1,665 of 3,072 episodes were still active at the cutoff. Each goal restarts the task timeout, so a successful episode can last much longer than 480 ticks.
+
+A [teacher duration audit](ppo-distillation/teacher-duration.csv) repeated seeds 303, 404 and 505 and measured each trajectory at multiple times. On those same trajectories, mean return rose from 1,276.73 at 480 ticks to 4,326.56 through native termination. Goals per episode rose from 4.47 to 15.11. All 2,046 episodes that reached a goal had done so by 480 ticks. The fresh simulator uses initial randomization ranges, randomized initial progress and mean actions. It does not resume the training curriculum or its action smoothing schedule. The original capped student comparisons cannot establish agreement over full episodes.
 
 ## Initial results
 
@@ -96,3 +106,60 @@ python3 summarize.py "$root" --followup
 Run `bash run.sh 0 check_saved "$root"` to check the saved actors against their partially trainable copies. This compares actions at fixed sampling noise and recomputes the rollout log probabilities for the first action under each tested suffix.
 
 The [student loader](../research/ppo_bc/student.py) initializes both the frozen and trainable DPPO actors from identical weights and supports a trainable suffix. Future RL training must pass the same normalized tick history, reset handling, joint order and prediction settings. These BC jobs perform no RL updates.
+
+## Direct behavior cloning
+
+On seeds 303, 404 and 505, direct BC achieved 1,698 successes in 3,072 episodes (55.27%), a mean return of 827.28 and 2.79 goals per episode. The one-step diffusion student had 23 fewer successes but slightly higher return and goals per episode. These results come from one training seed each. The initial observations differed slightly across simulator runs with the same seeds. See [direct results by seed](ppo-distillation/direct.csv) and the [diffusion comparison](ppo-distillation/followup.csv). Seed 202 is reported separately in the CSV and excluded from these averages.
+
+The deterministic student maps 16 consecutive 50-component observations to 16 joint commands through two 512-unit Mish layers. It minimizes mean squared error on the same clipped teacher commands as the diffusion models. It has no noise input, timestep embedding or denoising loop. Its observation history, padding, normalization, batch size, optimizer schedule and training budget match the single-target diffusion students. The teacher instead passes each observation through a 1,024-unit LSTM and layer normalization before two 512-unit ELU layers.
+
+From `research/ppo_bc`, reuse the original demonstration directory and choose a fresh output directory. The example runs evaluations sequentially on one GPU. The recorded run evaluated the three follow-up seeds in parallel.
+
+```bash
+dest="$root/h16-direct-p1"
+bash run.sh 0 train "$root/data" "$dest" --direct --history 16 --plan 1
+for seed in 303 404 505 202; do
+  bash run.sh 0 evaluate "$dest" 1 --seed "$seed"
+done
+python3 summarize.py "$root"
+```
+
+The frozen evaluator loads the direct actor through `Student`. The DPPO suffix checks apply only to diffusion actors.
+
+## Matched recurrent policies
+
+The [recurrent BC comparison](../research/ppo_bc/recurrent.py) holds the trainable action network fixed across direct regression and one, two or four denoising steps. The recurrent PPO teacher supplies both the data and the reference architecture. The comparison uses its previously recorded scores. Its RL training budget, learned observation statistics, value function and exploration scale are separate from the BC study.
+
+The [per-seed results](ppo-distillation/recurrent.csv) cover 3,072 episodes per policy. Direct BC and two-step diffusion differed by one success. All students approached the teacher’s success rate, with slightly lower mean returns and fewer goals per episode. This comparison shows no clear success advantage for diffusion. The recurrent students also improved over the earlier feedforward policies, though sequence training and conditioning changed alongside the architecture.
+
+| Policy | Successes | Success rate | Mean return | Goals per episode | Validation MAE |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| PPO teacher | 2,051 | 66.76% | 1,300.93 | 4.56 | — |
+| Direct BC | 2,063 | 67.15% | 1,282.44 | 4.49 | 0.0580 |
+| One-step diffusion | 2,053 | 66.83% | 1,293.61 | 4.53 | 0.0583 |
+| Two-step diffusion | 2,064 | 67.19% | 1,291.37 | 4.52 | 0.0579 |
+| Four-step diffusion | 2,052 | 66.80% | 1,269.15 | 4.45 | 0.0575 |
+
+### Architecture and inputs
+
+A 50-component observation enters a single-layer 1,024-unit LSTM followed by layer normalization, two 512-unit ELU layers and a linear 16-command output. Each action network has 5,205,008 parameters. Loading the teacher's action weights and normalization reproduced the recorded validation actions with mean absolute error below 0.000001.
+
+All students update memory once per 30 Hz tick. Direct BC runs the output layers once. Diffusion BC keeps the recurrent features fixed during each tick's reverse process. It adds the noisy 16-command vector to the first 16 normalized features and a one-hot time code to the next 16 before each pass through the output layers. This fixed addition introduces no learned embedding. It differs from the earlier feedforward diffusion architecture, which concatenated extra inputs and used a learned time embedding. The students share layer shapes and parameter counts, while their conditioning and inference costs differ.
+
+### Training and evaluation
+
+Each student starts from the same random initialization (seed 101) and samples the same lanes in the same order with an independent data generator. Each of 20,000 AdamW updates uses 128 sequences of up to 16 consecutive observations, with the same cosine learning rate schedule and clipping as the feedforward comparison. The 16 ticks limit backpropagation. Memory persists across successive sequences until termination, timeout or the end of the shard. After a terminal signal, the next observation updates the reset memory but its ignored command contributes no loss. Each run used 40,415,546 supervised targets including repeats. The data and normalization are shared across students.
+
+The [validation check](../research/ppo_bc/check_recurrent.py) compares chunked and tick-by-tick recurrence through resets, then scores held-out commands using each policy's inference procedure. Frozen simulator evaluation uses 1,024 first episodes per seed, a 480-tick cap and one command per tick. As in the feedforward comparison, simulator seeds match across runs but initial observations can differ. One training seed limits conclusions about small differences.
+
+From `research/ppo_bc`, use the existing demonstration and teacher evaluation directory as `root`, with fresh student directories. The commands below use one GPU sequentially. The recorded runs used three GPUs.
+
+```bash
+for depth in 0 1 2 4; do
+  dest="$root/lstm-d$depth"
+  bash run.sh 0 recurrent "$root/data" "$dest" --denoise "$depth"
+  bash score_recurrent.sh "$dest" 0
+done
+bash run.sh 0 check_recurrent "$root" "$PPO_CHECKPOINT"
+python3 -B report_recurrent.py "$root"
+```

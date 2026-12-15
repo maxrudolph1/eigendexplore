@@ -1,4 +1,4 @@
-"""Evaluate frozen DeXtreme policies on the same seeded, capped first episodes."""
+"""Evaluate frozen DeXtreme policies on the same seeded first episodes."""
 import argparse
 import hashlib
 import json
@@ -6,6 +6,9 @@ import os
 from pathlib import Path
 from horizon import clock
 
+# The Allegro task allows 50 goals, each with a 240-tick timeout.
+# Reject unfinished runs even if the task settings change.
+FULL_LIMIT = 50 * 240
 CONTROLS = ("joint_absolute", "eigendexplore")
 TERMS = ("dist_rew", "rot_rew", "action_penalty", "action_delta_penalty",
          "velocity_penalty", "reach_goal_rew", "fall_rew", "timeout_rew")
@@ -104,13 +107,19 @@ def evaluate(args, torch, student_factory=None):
             offset += 1
             obs, reward, end, timeout, extras = env.step(command)
             terms = extras["episode_cumulative"]
+            if getattr(args, "record_tick", None) is not None:
+                args.record_tick(base.env, reward, end, timeout, terms)
             totals[0].add_(reward * alive)
             totals[1].add_(alive)
             totals[2].add_((terms["reach_goal_rew"] > 0) & alive)
             totals[3:].add_(torch.stack([terms[k] for k in TERMS]) * alive)
             alive.logical_and_(~(end | timeout))
+            if getattr(args, "full", False) and (t + 1) % 500 == 0:
+                print("tick", t + 1, "active", alive.sum().item(), flush=True)
             if t % 40 == 39 and not alive.any():
                 break
+        if getattr(args, "full", False) and alive.any():
+            raise RuntimeError("Incomplete episodes at safety limit")
         totals = totals.cpu()
         assert torch.isfinite(totals).all()
         torch.testing.assert_close(totals[0], totals[3:].sum(0), atol=1e-3, rtol=1e-5)
@@ -135,13 +144,16 @@ if __name__ == "__main__":
         parser.add_argument("--" + flag, type=Path, required=True)
     parser.add_argument("--steps", type=int)
     parser.add_argument("--seed", type=int, default=202)
+    parser.add_argument("--full", action="store_true", help="Require all first episodes to terminate")
     args = parser.parse_args()
-    args.cap, args.num_envs = 480, 1024
+    args.cap, args.num_envs = (FULL_LIMIT if args.full else 480), 1024
     args.device, args.mock = "cuda:0", False
     ed = Path(os.environ["ED"])
     args.bundle = ed / "allegro1024"
     for name in ("run", "checkpoint", "output"):
         setattr(args, name, getattr(args, name).resolve())
+    if args.full and args.output.exists():
+        parser.error("Choose a fresh output for full episodes")
     os.chdir(json.loads((ed / "dextreme/installation.json").read_text())["host"])
     import isaacgym
     import torch

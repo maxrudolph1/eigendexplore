@@ -4,7 +4,7 @@ On December 14, 2026, isolated simulator tests identified self-collisions that i
 
 ## What the policies do near 200M steps
 
-The [replay set](agent_logbook.md#a039) contains 384 first episodes per hand from seed 202. The local Allegro control used 199,229,440 steps and 4,096 environments. Wuji and Sharpa used 196,608,000 steps and 3,072 environments for training. All use recurrent joint-absolute PPO. The separate [Allegro control](https://forge.coreweave.com/wandb/maxrudolph/dppo/runs/dex1b-150974-allegro-joint-absolute-101) now training with 3,072 environments will allow a closer comparison.
+The [replay set](agent_logbook.md#a045) contains 384 first episodes per hand from seed 202. The local Allegro control used 199,229,440 steps and 4,096 environments. Wuji and Sharpa used 196,608,000 steps and 3,072 environments for training. All use recurrent joint-absolute PPO. The separate [Allegro control](https://forge.coreweave.com/wandb/maxrudolph/dppo/runs/dex1b-150974-allegro-joint-absolute-101) now training with 3,072 environments will allow a closer comparison.
 
 | Hand | Active entering tick 120 | Reached a goal by tick 238 | Median cube turn | Mean reduction in goal error |
 | --- | ---: | ---: | ---: | ---: |

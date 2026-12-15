@@ -1,4 +1,4 @@
-"""Train clean-action diffusion MLPs from time-major PPO demonstrations."""
+"""Train direct or diffusion MLPs from time-major PPO demonstrations."""
 
 import argparse
 import json
@@ -6,7 +6,8 @@ import time
 from pathlib import Path
 
 import torch
-from student import diffusion, normalize
+
+from student import DirectMLP, diffusion, normalize
 
 
 class Windows:
@@ -64,7 +65,7 @@ def train(args):
         "history": args.history,
         "denoise": args.denoise,
         "width": mean.numel(),
-        "objective": "x0",
+        "objective": "action_mse" if args.direct else "x0",
         "hidden": [512, 512],
         "steps": args.steps,
         "batch": args.batch,
@@ -80,7 +81,7 @@ def train(args):
     }
     args.out.mkdir(parents=True, exist_ok=False)
     (args.out / "config.json").write_text(json.dumps(cfg, indent=2) + "\n")
-    model = diffusion(cfg, device)
+    model = DirectMLP(cfg).to(device) if args.direct else diffusion(cfg, device)
     opt = torch.optim.AdamW(model.parameters(), lr=cfg["lr"], fused=True)
     schedule = torch.optim.lr_scheduler.CosineAnnealingLR(opt, args.steps, eta_min=3e-5)
     # Fixed validation examples and noise at all checkpoints.
@@ -101,10 +102,14 @@ def train(args):
             with torch.no_grad(), torch.random.fork_rng(devices=[0]):
                 torch.manual_seed(654)
                 val_loss = model.loss(y_val, val_cond).item()
-                # Compare across schedules at pure noise, without teacher actions as input.
-                noise = torch.randn_like(y_val)
-                t = torch.full((len(noise),), args.denoise - 1, device=device)
-                pred = model.network(noise, t, val_cond).clamp(-1, 1)
+                if args.direct:
+                    pred = model(val_cond)
+                else:
+                    # Start from pure noise without teacher actions as input.
+                    noise = torch.randn_like(y_val)
+                    t = torch.full((len(noise),), args.denoise - 1, device=device)
+                    pred = model.network(noise, t, val_cond)
+                pred = pred.clamp(-1, 1)
                 error = (pred - y_val).abs()
                 row = {
                     "update": step,
@@ -137,8 +142,10 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("data", type=Path)
     p.add_argument("out", type=Path)
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--direct", action="store_true", help="Regress actions without diffusion")
+    mode.add_argument("--denoise", type=int, default=4)
     for key, default in (
-        ("denoise", 4),
         ("plan", 1),
         ("history", 1),
         ("steps", 20000),
@@ -149,4 +156,6 @@ if __name__ == "__main__":
     args = p.parse_args()
     if min(args.history, args.plan, args.denoise, args.steps, args.batch) < 1:
         p.error("Positive sizes required")
+    if args.direct:
+        args.denoise = 0
     train(args)

@@ -4,7 +4,8 @@ import tempfile
 from pathlib import Path
 
 import torch
-from student import Student, diffusion, restore
+
+from student import DirectMLP, Student, diffusion, restore
 from train import Windows
 
 torch.set_num_threads(1)
@@ -48,4 +49,35 @@ for n, h, p in [(1, 1, 1), (4, 4, 2), (8, 4, 4)]:
         t = torch.zeros(16, dtype=torch.long)
         base = model.p_mean_var(actions, t, cond)[0]
         torch.testing.assert_close(base, rl.p_mean_var(actions, t, cond)[0])
-print("Window and suffix checks passed")
+
+cfg = {
+    "width": 50,
+    "objective": "action_mse",
+    "history": 16,
+    "plan": 1,
+    "denoise": 0,
+    "hidden": [512, 512],
+}
+direct = DirectMLP(cfg)
+states = torch.randn(8, 16, 50)
+cond = {"state": states.clamp(-5, 5)}
+targets = torch.randn(8, 1, 16)
+loss = direct.loss(targets, cond)
+torch.testing.assert_close(loss, (direct(cond) - targets).square().mean())
+loss.backward()
+assert all(torch.isfinite(p.grad).all() for p in direct.parameters())
+ck = {
+    "config": cfg,
+    "actor": direct.network.state_dict(),
+    "mean": torch.zeros(50),
+    "std": torch.ones(50),
+}
+obs = {"policy": states[:, 0]}
+student = Student(ck, obs, "cpu", 1)
+for frame in states.unbind(1):
+    obs = {"policy": frame}
+    student.observe(obs)
+expected = direct(cond).clamp(-1, 1)
+torch.testing.assert_close(student(obs), expected)
+torch.testing.assert_close(student(obs), expected)
+print("Window, suffix and direct BC checks passed")

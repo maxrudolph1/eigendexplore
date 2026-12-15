@@ -6,8 +6,8 @@ import json
 from pathlib import Path
 
 
-def scores(root):
-    for f in sorted(root.glob("h*-d*-p*/eval-k*-s*.json")):
+def scores(root, pattern="h*-d[0-9]*-p*"):
+    for f in sorted(root.glob(f"{pattern}/eval-k*-s*.json")):
         cfg = json.loads((f.parent / "config.json").read_text())
         fit = json.loads((f.parent / "metrics.jsonl").read_text().splitlines()[-1])
         result = json.loads(f.read_text())
@@ -66,13 +66,17 @@ if __name__ == "__main__":
     parser.add_argument("--followup", action="store_true", help="Also export the matched repeats")
     args = parser.parse_args()
     rows = list(scores(args.root))
-    if not rows:
+    direct = list(scores(args.root, "h*-direct-p*"))
+    if not rows and not direct:
         raise SystemExit("No completed evaluations")
-    write_table(args.root / "scores.csv", rows)
+    if rows:
+        write_table(args.root / "scores.csv", rows)
+    if direct:
+        write_table(args.root / "direct.csv", direct)
     if args.followup:
         write_table(args.root / "followup.csv", list(followup(args.root)))
     print("student  K  seed  first MAE  successes  return  goals/episode")
-    for r in rows:
+    for r in rows + direct:
         print(
             r["student"],
             r["execute"],
