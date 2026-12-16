@@ -6,6 +6,7 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 
 ## Table of contents
 
+- [A051 — Queue two more three-billion-step PPO seeds for each DeXtreme hand and exploration method](#a051)
 - [A050 — Backfill the Allegro distillation experiments and replay examples](#a050)
 - [A049 — Reconcile the hand experiments and Allegro distillation records](#a049)
 - [A043 — Archive hand training scripts and matched experiment snapshots](#a043)
@@ -86,6 +87,20 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 - [DPPO-A003 — Add a standalone evaluation workflow](#dppo-a003)
 - [DPPO-A002 — Simplify pre-training data and support observation history](#dppo-a002)
 - [DPPO-A001 — Release the initial DPPO implementation](#dppo-a001)
+
+<a id="a051"></a>
+
+## A051 — 2026-12-15 22:50:04 -0600 — Queue two more three-billion-step PPO seeds for each DeXtreme hand and exploration method
+
+Submitted 12 fresh policies on main at `12d00c1`, pairing seeds 102 and 103 across both exploration methods and all three hands.
+
+Slurm array `152074` runs indices 0–5 for seed 102 and 6–11 for 103. Each block pairs Wuji, Sharpa and Allegro in that order, even indices joint_absolute and odd indices eigendexplore. Reused the corrected [A048](#a048) hosts and settings from [E008](experiment_logbook.md#e008) and the original [A047](#a047) Allegro pose and asset. Allegro uses ten EgoSuite directions scaled by the simulator URDF half ranges, Wuji and Sharpa nine each. Each stage requests one A40, four CPUs, 12 GiB and 60 hours, with at most 12 concurrent policies.
+
+The 72-hour partition limit can be shorter than training. Each task in array `152075` depends on its matching first task succeeding and resumes the 1,500,119,040-frame checkpoint with saved ADR parameters. Both stages use the full 61,040-epoch linear schedule, 3,072 environments and 16 ticks per rollout for 3,000,238,080 total transitions. The second host offsets its simulation clock by 976,640 physics frames. Episodes and partial return statistics restart at the boundary.
+
+In the private cluster artifact directory `eigendexplore/dex3b-20261215`, run `bash check.sh online` to inspect Slurm, performance rows and W&B group `dex3b-152074`. Logs use `<array>_<index>.log`, checkpoints use `runs/<hand>-<method>-<seed>-152074-<a or b>/nn/`. For a fresh replacement of one failed policy run `bash submit.sh INDEX` with the numeric index. The launcher and settings are local to that directory. Existing unrelated DPPO and audit changes were left alone.
+
+The unused pilot job 152071 was cancelled while pending. On allocation 151151 the Allegro EigenDExplore pilot restored the epoch 2 checkpoint including ADR, advanced to epoch 4 and passed seed 202 evaluation on 1,024 lanes at 196,608 frames. This short check used the unshifted host. At 22:51 CST all 12 first stages awaited priority and all 12 continuations awaited dependencies. Next check the first production windows and verify final `evaluation_complete` markers after training.
 
 <a id="a050"></a>
 
