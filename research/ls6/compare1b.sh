@@ -94,6 +94,10 @@ if [[ -n ${SCRATCH_EXECUTE:-} ]]; then
     k=20
     suffix="-scratch-exec$execute"
     init=(--scratch-architecture "$arch")
+    if [[ -n ${SCRATCH_PREDICT:-} ]]; then
+        init+=(--prediction-horizon "$SCRATCH_PREDICT")
+        suffix+="-pred$SCRATCH_PREDICT"
+    fi
 else
     init=(--bc-checkpoint "$ED/bc-6hz-100k/$arch/best.pt" --bc-source "$repo/research/diffusion_bc"
           --ft-denoising-steps "$k")

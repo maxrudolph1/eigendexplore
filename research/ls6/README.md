@@ -28,6 +28,12 @@ A **prediction horizon** is the number of targets generated together. An **execu
 
 Compare rows within one architecture first. Every task uses training seed 101, 2,000 rollouts and 98,304,000 environment transitions. Longer chunks produce fewer decisions and optimizer minibatches. Architecture comparisons also change prediction length. The older human-initialized runs use a pose-history adapter and different training settings. A direct comparison with those runs cannot isolate the effect of pretraining.
 
+### Isolate prediction length
+
+On a stage that includes the new prediction controls, `sbatch --array=8-9 scratch.slurm` selects two additional tasks. Task 8 predicts four U-Net targets and task 9 predicts one MLP target. Compare 8 with 0 and 9 with 1 at the same step count. All four execute one target per decision, with 320 optimizer steps per rollout. The MLP changes size when prediction length changes. No task in the original 0–7 array changes. Keep an already queued stage intact and use a fresh one for these controls.
+
+At execution lengths 1, 2, 4 and 8, the default optimizer takes 320, 160, 80 and 40 steps per rollout respectively. Longer chunks also pad canceled commands after termination. Check the new `info/` fields in the [trainer diagnostics](../../docs/dexterous-dppo.md#train-chunked-dextreme-policies-from-scratch) before attributing a difference to planning.
+
 ## Prepare a checkout
 
 From the EigenDExplore root, initialize the pinned [DPPO submodule](../dppo). Both repositories require read access. Historical patches are already reflected in the current source.

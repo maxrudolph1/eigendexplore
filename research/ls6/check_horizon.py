@@ -43,6 +43,45 @@ def check_collect():
     torch.testing.assert_close(batch[4], torch.tensor([gamma, adv * (1 + (gamma*.95)**5), adv, adv]))
 
 
+def check_prefix():
+    class Plan(Actor):
+        def __call__(self, cond, logprob_horizon):
+            assert logprob_horizon == 4
+            targets = torch.arange(1, 9).float().view(1, 8, 1).repeat(2, 1, 1) / 8
+            return SimpleNamespace(chains=targets, trajectories=targets), targets[:, :4]
+
+    task = Task()
+    _, batch, reward, *_ = collect(task, Plan(), task.obs, torch.eye(1), 0, 2,
+                                   torch.zeros(2), torch.zeros(2, dtype=torch.long),
+                                   act_steps=4, tick_gamma=.998)
+    commands = torch.cat(task.commands, 1) * 8
+    assert commands.tolist() == [[1, 2, 0, 0, 1, 2, 3, 4], [1, 2, 3, 4] * 2]
+    assert batch[5].tolist() == [2, 4, 4, 4] and reward == 1
+
+
+def check_masked_loss():
+    from model.diffusion.diffusion_ppo import PPODiffusion
+
+    # The first lane terminated at target two. Both lanes discard the last four.
+    likelihoods = torch.zeros(2, 8, 1, requires_grad=True)
+    policy = SimpleNamespace(
+        get_logprobs_subsample=lambda *a, **kw: (likelihoods, torch.zeros(1)),
+        critic=lambda obs: torch.zeros(2), norm_adv=False, gamma_denoising=1.,
+        clip_advantage_lower_quantile=0., clip_advantage_upper_quantile=1.,
+        ft_denoising_steps=1, clip_ploss_coef=.1, clip_vloss_coef=None,
+    )
+    loss = PPODiffusion.loss(
+        policy, {}, None, None, torch.zeros(2, dtype=torch.long),
+        torch.zeros(2), torch.zeros(2), torch.ones(2), torch.zeros(2, 4, 1),
+        reward_horizon=4, executed_steps=torch.tensor([2, 4]),
+    )[0]
+    loss.backward()
+    expected = torch.zeros_like(likelihoods)
+    expected[0, :2] = -.25
+    expected[1, :4] = -.125
+    torch.testing.assert_close(likelihoods.grad, expected)
+
+
 def check_real(folder):
     cfg, bc, update = clock(folder)
     rows = [json.loads(x) for x in (folder / "metrics.jsonl").read_text().splitlines()]
@@ -55,7 +94,9 @@ def check_real(folder):
         assert duration * cfg["rollout_steps"] == 16
     else:
         assert bc["history_stride"] == 5
-    assert bc["horizon"] == {"unet": 16, "dppo_mlp": 8}[bc["architecture"]]
+    default = {"unet": 16, "dppo_mlp": 8}[bc["architecture"]]
+    assert bc["horizon"] == (cfg.get("prediction_horizon") or default)
+    assert 1 <= bc["act_steps"] <= bc["horizon"]
     assert bc["replan_hz"] * duration == 30
     assert all(r["environment_steps"] == i * update for i, r in enumerate(rows, 1))
     assert all(r["policy_decisions"] * duration == r["environment_steps"] for r in rows)
@@ -73,5 +114,7 @@ def check_real(folder):
 
 if __name__ == "__main__":
     check_collect()
+    check_prefix()
+    check_masked_loss()
     for folder in sys.argv[1:]:
         check_real(Path(folder))

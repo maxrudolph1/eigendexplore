@@ -21,6 +21,7 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 - [A045 — Render Allegro, Wuji and Sharpa PPO replays near 200M steps](#a045)
 - [A044 — Restart Wuji and Sharpa PPO with online W&B tracking](#a044)
 - [A037 — Train billion-step DeXtreme PPO policies on Wuji and Sharpa](#a037)
+- [A052 — Resume DeXtreme research after PPO distillation](#a052)
 - [A036 — Collect PPO demonstrations and compare frozen diffusion students](#a036)
 - [A035 — Consolidate DPPO research documentation in EigenDExplore](#a035)
 - [A034 — Diagnose saturation and two-action execution in scratch DPPO](#a034)
@@ -233,6 +234,18 @@ Cancelled pending pilot array 150800 and ran the checks in interactive allocatio
 Both 983,040-step pilots saved checkpoints. After adding the simulator environment’s Ninja executable to the scoring path, strict restore and reward checks passed. In 1,024 fixed-play episodes each, Wuji reached a goal twice and Sharpa once. These are pipeline checks only.
 
 Production array `150801_0` (Wuji) and `150801_1` (Sharpa) started on separate A40s. Both wrote finite metrics through at least 983,040 transitions by 12:22 CST. From the artifact directory use `bash check.sh` for status and `bash submit.sh` only for a fresh reproduction. The launcher, source revisions, simulator adaptations, logs and scoring scripts are archived there. Each job saves every 400 epochs under `runs/<hand>-150801/nn/` and scores epoch 20,360 using seed 202, fixed play settings and 1,024 first episodes capped at 480 ticks. Check `<hand>-150801/evaluation.json` and the `evaluation_complete` marker before claiming completion. Training metrics retain repeated terminal flags. The pre-existing DPPO checkout at `fb6c91f`, audit files and retargeting handoff were untouched.
+
+<a id="a052"></a>
+
+## A052 — 2026-12-14 11:48:39 -0600 — Resume DeXtreme research after PPO distillation
+
+The [PPO distillation study](experiment_logbook.md#e005) is complete through frozen evaluation, and integrating its students into RL training remains open.
+
+**Where to resume.** Commit `c6b1171` contains the [guide](ppo-distillation.md), scoring code and [results on fresh simulator seeds](ppo-distillation/followup.csv). See [A036](#a036) for validation. Verified that four demonstration files and 12 student checkpoints remain on cluster storage. See the local instructions for the artifact lookup. The existing scratch horizon and Slurm edits remain separate from that commit.
+
+**Proposed next comparison.** Use `h16-d2-p1` (50.49% frozen success) to compare training only the final transition with training both, starting from the same checkpoint. The one-step student scored 54.52% and provides a control. No student has received RL updates. The [loader](../research/ppo_bc/student.py) reconstructs the actors. The RL collector still needs the same normalized 16-frame history, per-lane reset handling and 30 Hz replanning. Before training, reproduce the frozen score through the integrated path, verify rollout likelihoods with [check_saved.py](../research/ppo_bc/check_saved.py), and retain shared evaluation metrics and logging cadence.
+
+**Other embodiments.** Wuji and Shadow Hand were discussed as possible extensions. No port or new training run was started. The current expert data and actor dimensions are specific to Allegro.
 
 <a id="a036"></a>
 

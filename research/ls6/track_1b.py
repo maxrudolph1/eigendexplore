@@ -122,6 +122,7 @@ def track(folder, test, measured=False):
         config.update({k: model[k] for k in ("architecture", "ft_denoising_steps", "denoising_steps",
                                             "hz", "act_steps", "ticks_per_target")})
         config.update(iterations=cfg["iterations"], rollout_steps=cfg["rollout_steps"],
+                      minibatch_size=cfg.get("minibatch_size", 1024),
                       num_envs=cfg["num_envs"] * cfg["world_size"],
                       initialization=model.get("initialization", "egostand"),
                       pretrain_hz=None if model.get("initialization") == "scratch" else model["hz"],

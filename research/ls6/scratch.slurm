@@ -14,11 +14,18 @@ cd "$SLURM_SUBMIT_DIR"
 # Matched first PPO evaluation milestone shared with the standard evaluation schedule.
 export DPPO_WINDOWS=100
 export TARGET_TICKS=1
-export SCRATCH_EXECUTE=$((1 << (SLURM_ARRAY_TASK_ID / 2 % 4)))
+# Explicit --array=8-9 adds short predictions at fixed 30 Hz replanning.
+unset SCRATCH_PREDICT
+case "$SLURM_ARRAY_TASK_ID" in
+    [0-7]) export SCRATCH_EXECUTE=$((1 << (SLURM_ARRAY_TASK_ID / 2))) ;;
+    8) export SCRATCH_EXECUTE=1 SCRATCH_PREDICT=4 ;;
+    9) export SCRATCH_EXECUTE=1 SCRATCH_PREDICT=1 ;;
+    *) exit 2 ;;
+esac
 bash ./compare1b.sh "$WORK/eigendexplore/horizons-scratch-$SLURM_ARRAY_JOB_ID" "$((SLURM_ARRAY_TASK_ID%2))"
 root="$WORK/eigendexplore/horizons-scratch-$SLURM_ARRAY_JOB_ID"
 archs=(unet dppo_mlp)
-name=${archs[SLURM_ARRAY_TASK_ID%2]}-ft20-hz30-scratch-exec$SCRATCH_EXECUTE
+name=${archs[SLURM_ARRAY_TASK_ID%2]}-ft20-hz30-scratch-exec$SCRATCH_EXECUTE${SCRATCH_PREDICT:+-pred$SCRATCH_PREDICT}
 out="$root/evaluation/results/$name.98304000.json"
 mkdir -p "$root/evaluation/results"
 EVAL_GPU=0 bash ./score.sh --run "$root/$name" --checkpoint "$root/$name/checkpoint.pt" \

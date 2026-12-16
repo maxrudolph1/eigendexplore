@@ -24,7 +24,11 @@ unchanged by the transform.
 
 Choose `--basis joint --scratch-architecture unet` or `--basis joint --scratch-architecture dppo_mlp`. These use randomly initialized denoisers with 16 or eight predicted 30 Hz joint targets respectively. The model directly conditions on the current policy observation. The CLI rejects demonstration files, human priors, BC checkpoints and external actor weights. The critic and all 20 denoising transitions train from the first update. The simulator discount is 0.998 per tick with GAE parameter 0.95.
 
+Use `--prediction-horizon P` to change the number of predicted targets independently of execution length K. Require P ≥ K and a multiple of four for U-Net. The shortest settings are P=1 for MLP and P=4 for U-Net. Each uses K=1 to replan every tick. Existing checkpoints keep their saved prediction lengths.
+
 For an execution length K of 1, 2, 4 or 8, use `--act-steps K`, `--ticks-per-target 1` and set `--rollout-steps` to 16 divided by K. The learner scores the executed prefix and masks targets canceled by a reset. `scratch_model.json` records timing, architecture and trainable depth alongside the run configuration.
+
+With 1,024 environments per rank and 20 denoising steps the default `--minibatch-size 1024` yields 320/K optimizer steps per 16 ticks. A sensitivity check can use a minibatch size of 1024/K, giving 320 optimizer steps with fewer samples per update. This changes gradient noise. The trainer records cumulative optimizer steps, approximate KL, clipping fraction and the fraction of targets skipped after termination under `info/` in `metrics.jsonl`. Across ranks these are means over the rollout except the synchronized step count.
 
 ## Export the fitted human priors
 

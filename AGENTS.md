@@ -8,6 +8,12 @@ This file holds the shared project instructions for every collaborator and codin
 
 Machine-specific notes go in a gitignored `AGENTS.local.md` beside this file (or a symlink to a private file): storage roots, interpreter paths, GPU etiquette, runs, and installation records. At session start, agents read `AGENTS.local.md` when it exists, plus any files it says to read. Never put machine-specific absolute paths in tracked files. Benchmark commands receive paths through CLI arguments and installation records; runtime code does not read these notes.
 
+## Resuming research
+
+At the start of a research session, read the newest entries in both the [agent logbook](docs/agent_logbook.md) and the [experiment logbook](docs/experiment_logbook.md). Follow their links to the most recent relevant study and unfinished work. Check `git status -sb`, `git -C research/dppo status -sb` and the recent commits before editing. Verify live jobs and artifact availability before relying on a historical status. Use the current user request to decide which work to resume. A proposed experiment in the logs is not authorization to launch it.
+
+When handing off ongoing research, include completed checks, outstanding decisions and the next useful step in the latest agent entry. Keep private artifact locations in `AGENTS.local.md`.
+
 ## Research documentation
 
 The top-level `docs/` directory is the shared source for EigenDExplore and `research/dppo` research records and the [dexterous DPPO guide](docs/dexterous-dppo.md). Use the next top-level ID for new entries in either project. Preserve the imported `DPPO-A` anchors as historical references. Do not maintain separate logbooks in the submodule.
