@@ -1,0 +1,224 @@
+{
+  "usable": 10000000,
+  "training": [
+    {
+      "file": "train-0.pt",
+      "seed": 810,
+      "ticks": 1024,
+      "lanes": 1024,
+      "usable": 1047260,
+      "state_gap_mae_mm": 7.862746713538723,
+      "command_gap_mae_mm": 22.83355363829661
+    },
+    {
+      "file": "train-1.pt",
+      "seed": 811,
+      "ticks": 1024,
+      "lanes": 1024,
+      "usable": 1047208,
+      "state_gap_mae_mm": 8.072915363805855,
+      "command_gap_mae_mm": 22.675797381320777
+    },
+    {
+      "file": "train-2.pt",
+      "seed": 812,
+      "ticks": 1024,
+      "lanes": 1024,
+      "usable": 1047214,
+      "state_gap_mae_mm": 7.878256573010776,
+      "command_gap_mae_mm": 22.82816012228828
+    },
+    {
+      "file": "train-3.pt",
+      "seed": 813,
+      "ticks": 1024,
+      "lanes": 1024,
+      "usable": 1047356,
+      "state_gap_mae_mm": 7.987118612296893,
+      "command_gap_mae_mm": 22.87260243847685
+    },
+    {
+      "file": "train-4.pt",
+      "seed": 814,
+      "ticks": 1024,
+      "lanes": 1024,
+      "usable": 1047287,
+      "state_gap_mae_mm": 7.8897796683047,
+      "command_gap_mae_mm": 22.960630500331366
+    },
+    {
+      "file": "train-5.pt",
+      "seed": 815,
+      "ticks": 1024,
+      "lanes": 1024,
+      "usable": 1047086,
+      "state_gap_mae_mm": 7.834387047700495,
+      "command_gap_mae_mm": 22.864826821972677
+    },
+    {
+      "file": "train-6.pt",
+      "seed": 816,
+      "ticks": 1024,
+      "lanes": 1024,
+      "usable": 1047073,
+      "state_gap_mae_mm": 7.850468311238501,
+      "command_gap_mae_mm": 22.743952975431604
+    },
+    {
+      "file": "train-7.pt",
+      "seed": 817,
+      "ticks": 1024,
+      "lanes": 1024,
+      "usable": 1046211,
+      "state_gap_mae_mm": 7.860436082155763,
+      "command_gap_mae_mm": 22.70600000487339
+    },
+    {
+      "file": "train-8.pt",
+      "seed": 818,
+      "ticks": 1024,
+      "lanes": 1024,
+      "usable": 1047295,
+      "state_gap_mae_mm": 7.955082218444376,
+      "command_gap_mae_mm": 22.73010679303015
+    },
+    {
+      "file": "train-9.pt",
+      "seed": 819,
+      "ticks": 564,
+      "lanes": 1024,
+      "usable": 576010,
+      "state_gap_mae_mm": 7.811839597508047,
+      "command_gap_mae_mm": 23.05860028968825
+    }
+  ],
+  "validation": {
+    "file": "valid.pt",
+    "seed": 910,
+    "ticks": 256,
+    "lanes": 128,
+    "usable": 32652,
+    "state_gap_mae_mm": 7.898047403928838,
+    "command_gap_mae_mm": 23.440209458893143
+  },
+  "ppo_training": {
+    "teacher": "last_allegro-150974_ep_20360_rew__3543.63_.pth",
+    "frame": 1000734720,
+    "ranges": {
+      "hand_damping": [
+        0.5,
+        2.0
+      ],
+      "hand_stiffness": [
+        0.79,
+        1.21
+      ],
+      "hand_joint_friction": [
+        0.8,
+        1.22
+      ],
+      "hand_armature": [
+        0.78,
+        1.2
+      ],
+      "hand_effort": [
+        0.9,
+        1.1300000000000001
+      ],
+      "hand_lower": [
+        -0.06,
+        0.04
+      ],
+      "hand_upper": [
+        -0.02,
+        0.04
+      ],
+      "hand_mass": [
+        0.79,
+        1.22
+      ],
+      "hand_friction_fingertips": [
+        0.88,
+        1.11
+      ],
+      "hand_restitution": [
+        0.0,
+        0.12
+      ],
+      "object_mass": [
+        0.79,
+        1.22
+      ],
+      "object_friction": [
+        0.39,
+        0.8300000000000001
+      ],
+      "object_restitution": [
+        0.0,
+        0.12
+      ],
+      "cube_obs_delay_prob": [
+        0.0,
+        0.07
+      ],
+      "cube_pose_refresh_rate": [
+        1.0,
+        1.2
+      ],
+      "action_delay_prob": [
+        0.0,
+        0.0
+      ],
+      "action_latency": [
+        0,
+        0.30000000000000004
+      ],
+      "affine_action_scaling": [
+        0.0,
+        0.0
+      ],
+      "affine_action_additive": [
+        0.0,
+        0.060000000000000005
+      ],
+      "affine_action_white": [
+        0.0,
+        0.060000000000000005
+      ],
+      "affine_cube_pose_scaling": [
+        0.0,
+        0.0
+      ],
+      "affine_cube_pose_additive": [
+        0.0,
+        0.060000000000000005
+      ],
+      "affine_cube_pose_white": [
+        0.0,
+        0.04
+      ],
+      "affine_dof_pos_scaling": [
+        0.0,
+        0.0
+      ],
+      "affine_dof_pos_additive": [
+        0.0,
+        0.05
+      ],
+      "affine_dof_pos_white": [
+        0.0,
+        0.060000000000000005
+      ],
+      "rna_alpha": [
+        0.0,
+        0.01
+      ]
+    },
+    "action_ema": 0.167425,
+    "max_consecutive_goals": 50,
+    "randomize_initial_progress": true,
+    "boundary_fraction_config": 0.4,
+    "zero_rnn_on_done": false,
+    "asset": "urdf/kuka_allegro_description/allegro_v4_caps.urdf"
+  }
+}

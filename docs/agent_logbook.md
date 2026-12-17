@@ -6,6 +6,11 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 
 ## Table of contents
 
+- [A063 — Document the Allegro to Wuji mapping and dataset](#a063)
+- [A062 — Retarget ten million Allegro training labels to Wuji](#a062)
+- [A061 — Build joint-only Wuji pretraining pairs from the Allegro teacher](#a061)
+- [A060 — Compare three Allegro to Wuji mappings in synchronized video](#a060)
+- [A059 — Map measured Allegro joint angles to Wuji using hand kinematics](#a059)
 - [A058 — Verify and publish the Wuji BC learning curves](#a058)
 - [A057 — Restart the Wuji BC sweep with the final PPO training distribution](#a057)
 - [A056 — Compare full Wuji teacher episodes with the W&B training and evaluation metrics](#a056)
@@ -94,6 +99,108 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 - [DPPO-A003 — Add a standalone evaluation workflow](#dppo-a003)
 - [DPPO-A002 — Simplify pre-training data and support observation history](#dppo-a002)
 - [DPPO-A001 — Release the initial DPPO implementation](#dppo-a001)
+
+<a id="a063"></a>
+
+## A063 — 2026-12-17 13:33:53 -0600 — Document the Allegro to Wuji mapping and dataset
+
+Recorded [E015](experiment_logbook.md#e015) and the [joint-only retargeting protocol](experiments/allegro-wuji/README.md) covering [A059](#a059) through [A062](#a062).
+
+On main based on `693fde0`, compared the collector, solver, converter and builder with the source snapshot from the 10M run. Checked the scripts for Python 3.8 syntax, verified the ten-file label total and weighted metrics, and checked logbook navigation and links. Reproduce the aggregate for each spacing metric by summing each file's mean times its usable count and dividing by the total in the [manifest](experiments/allegro-wuji/manifest.json). The [pilot measurements](experiments/allegro-wuji/comparison.jsonl) provide the other panel of the plot. Documentation is complete. Raw data and videos remain external.
+
+<a id="a062"></a>
+
+## A062 — 2026-12-17 13:10:06 -0600 — Retarget ten million Allegro training labels to Wuji
+
+Verified exactly 10,000,000 usable Wuji training pairs across ten files with 32,652 separate validation labels from [A061](#a061).
+
+On main at `693fde0` interactive allocation 151151, collected 1,024 ticks × 1,024 lanes on each seed 810–819 using the same frozen 1B Allegro training distribution and palm IK as the pilot. Excluded pilot training data because seed 810 overlaps. The [builder](../research/dextreme_hands/wuji_10m.py) partitions lanes across ten CPU workers and preserves temporal order. A 3,101-label validation slice matched the original states, commands and terminal flags exactly. Reopened all training tensors and counted the combined time and joint loss mask. The 10,014,720 retained rows include 14,720 masked rows for recurrent context or surplus final labels. Mean spacing errors were 7.90 mm for states and 22.82 mm for commands. Abrupt joint jumps persist.
+
+Outputs and loading instructions are in `eigendexplore/allegro-wuji-10m-20261217` under the cluster artifact root. Use `train/manifest.json` and `valid.pt`. From the repository root with the A061 setup, PILOT set to the A061 directory and OUT a fresh path, reproduce with the following commands.
+
+```bash
+mkdir -p "$OUT"/{ext,source,train}
+cp "$PILOT"/valid.{pt,json} "$OUT/"
+source research/ppo_bc/hand_env.sh allegro "$OUT"
+scripts="$BC_REPO/research/dextreme_hands"
+for i in {0..9}; do
+  python "$scripts/allegro_pairs.py" "$OUT/source" train --shard "$i" && touch "$OUT/source/train-$i.ready"
+done
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python "$scripts/wuji_10m.py" "$ALLEGRO_HOST/assets/urdf/kuka_allegro_description/allegro_v4_caps.urdf" "$WUJI_HOST/assets/wuji/hand.urdf" "$ALLEGRO_TEACHER" "$OUT" "$OUT/valid.pt"
+```
+
+Dataset preparation is complete. The scripts and log entry are uncommitted. No pretraining ran.
+
+<a id="a061"></a>
+
+## A061 — 2026-12-17 12:50:50 -0600 — Build joint-only Wuji pretraining pairs from the Allegro teacher
+
+Generated 130,778 usable training labels and 32,652 held-out labels from Allegro under its own final PPO training distribution.
+
+On main at `693fde0` on interactive allocation 151151, excluded the [fixed-play smoke data](#a055). The [kinematics pilot](#a059) matched all 27 checkpoint ranges and EMA 0.167425, but lacked commands. Fresh [collection](../research/dextreme_hands/allegro_pairs.py) used the vanilla 150974_0 teacher, the [training environment](../research/dextreme_hands/training_env.py), 1,024 simulator lanes at 30 Hz, and clipped recurrent mean commands. Saved the first 256 lanes × 512 ticks on seed 810 and 128 × 256 on seed 910. Both captures had zero discrepancy against the next observation's previous command.
+
+The [converter](../research/dextreme_hands/wuji_pretrain.py) validates the source distribution against the checkpoint. It converts normalized actions to desired angles using Allegro simulator limits. Palm IK fits measured poses with a previous-pose penalty of 18 mm/rad and desired angles with a current-pose penalty of 12 mm/rad. Only joint data enter IK. Output uses Wuji joint order. The [A060](#a060) discontinuities remain a limitation. On training data 208 valid transitions had a mapped joint step above one radian, including 102 with a source step above 0.5 radians. Mean absolute scaled fingertip spacing errors were 7.87 mm for measured poses and 23.11 mm for command targets. Validation errors were 7.90 and 23.44 mm.
+
+From the repository root with [A059](#a059) environment variables, point OUT to a fresh directory. Existing outputs are under `eigendexplore/allegro-wuji-pretrain-20261217`.
+
+```bash
+mkdir -p "$OUT/ext"
+source research/ppo_bc/hand_env.sh allegro "$OUT"
+scripts="$BC_REPO/research/dextreme_hands"
+for split in train valid; do
+  python "$scripts/allegro_pairs.py" "$OUT" "$split"
+  OPENBLAS_NUM_THREADS=1 python "$scripts/wuji_pretrain.py" "$ALLEGRO_HOST/assets/urdf/kuka_allegro_description/allegro_v4_caps.urdf" "$WUJI_HOST/assets/wuji/hand.urdf" "$ALLEGRO_TEACHER" "$OUT/$split.npz" "$OUT/$split.pt"
+done
+```
+
+The time-major tensor shards contain 58 inputs and 20 labels. Use `input_mask` to keep the 18 absent task fields zero, `valid` to omit post-terminal labels and `action_mask` to exclude the neutral little finger from the loss. The native [E014](experiment_logbook.md#e014) trainer needs a masked data path before fitting. Verified target order, ranges, previous-action alignment, masks and finite forward passes for both architectures. The pilot is complete and uncommitted. No optimizer steps ran.
+
+<a id="a060"></a>
+
+## A060 — 2026-12-17 10:18:36 -0600 — Compare three Allegro to Wuji mappings in synchronized video
+
+Rendered the [A059](#a059) trajectories alongside direct joint transfer in two synchronized views using the simulator meshes and [offline renderer](../research/dextreme_hands/compare_hands.py).
+
+On main at `693fde0` in interactive allocation 151151, used high-motion lanes 8 and 30 with no large source resets. The source panel uses a smaller display scale to fit the larger hand. All three Wuji panels share one scale. Per-frame errors compare six fingertip distances after hand-size scaling. At 4.00 s of lane 30 playback, the palm fit moves the last thumb joint by 2.0267 rad in one step. The finger fit does the same at 4.07 s. These are raw independent poses without smoothing or physics.
+
+From the repository root with the A059 paths and simulator Python, set `OUT` to the pilot output directory and `VIDEO` to a fresh output directory. Use EGL, pyrender, trimesh, Pillow, Lato fonts and imageio-ffmpeg.
+
+```bash
+mkdir -p "$VIDEO"
+args=(research/dextreme_hands/compare_hands.py "$ALLEGRO_HOST/assets/urdf/kuka_allegro_description/allegro_v4_caps.urdf" "$WUJI_HOST/assets/wuji/hand.urdf" "$OUT")
+"$DEX_ENV/bin/python" "${args[@]}" "$VIDEO/lane08.mp4" --lane 8
+"$DEX_ENV/bin/python" "${args[@]}" "$VIDEO/lane30-slow.mp4" --lane 30 --slow
+```
+
+Both H.264 files in `eigendexplore/allegro-wuji-fk-20261217/videos` decoded through all 256 frames at 1920×1080, at 30 and 15 fps respectively. Rendering is complete. The renderer and log entry are uncommitted.
+
+<a id="a059"></a>
+
+## A059 — 2026-12-17 09:40:05 -0600 — Map measured Allegro joint angles to Wuji using hand kinematics
+
+A palm frame shared across four fingers preserved scaled fingertip spacing better than separate finger bases on 8,192 measured Allegro poses.
+
+From the repository root on main at `693fde0`, used interactive allocation 151151 and the Allegro 150974_0 vanilla PPO checkpoint from [A055](#a055). The [capture script](../research/dextreme_hands/allegro_qpos.py) ran the frozen teacher with its training distribution and seed 810. Only joint names and measured angles from the first 32 lanes over 256 ticks went into the source file. The [offline mapping](../research/dextreme_hands/allegro_to_wuji.py) uses the two simulator URDFs and those joint angles. It has no object, goal, reward, action or contact input.
+
+Both hands use a frame defined by the extended middle finger and index-to-ring knuckle line. The palm variant measures from the middle knuckle and scales by the ratio of middle finger lengths. The finger variant uses each finger's own base and length. Damped inverse kinematics fits two intermediate joint positions and the tip on each digit within Wuji joint limits. The little finger stays at zero. Direct transfer reorders the fingers and swaps the first two non-thumb joints before clipping.
+
+Across the six fingertip pairs, mean absolute distance error relative to the scaled Allegro distances was 27.75 mm for direct transfer, 14.91 mm for separate anchors and 8.50 mm for the shared palm frame. At least one thumb joint reached a limit in 99.9% of palm fits. These correlated samples from one seed measure geometry only. No temporal smoothing, collision checks or policy evaluation were performed.
+
+For reproduction set `BC_REPO`, `DEX_ENV`, `ALLEGRO_HOST`, `ALLEGRO_CONFIG`, `ALLEGRO_TEACHER` and `WUJI_HOST` per the [hand setup](paired-hand-bc.md#launch). Use a fresh absolute `OUT` directory. The original outputs are in the cluster artifact directory `eigendexplore/allegro-wuji-fk-20261217`.
+
+```bash
+mkdir -p "$OUT/ext"
+source research/ppo_bc/hand_env.sh allegro "$OUT"
+scripts="$BC_REPO/research/dextreme_hands"
+python "$scripts/allegro_qpos.py" "$OUT/angles.npz"
+for anchor in finger palm; do
+  python "$scripts/allegro_to_wuji.py" \
+    "$ALLEGRO_HOST/assets/urdf/kuka_allegro_description/allegro_v4_caps.urdf" \
+    "$WUJI_HOST/assets/wuji/hand.urdf" "$OUT/angles.npz" "$OUT/$anchor.npz" --anchor "$anchor"
+done | tee "$OUT/comparison.jsonl"
+```
+
+Verified both output shapes, joint order, all angle limits and neutral little finger. Sampled tip positions agreed with independent homogeneous transforms to 1e-6 mm. Pilot complete. The two new scripts and this entry are uncommitted.
 
 <a id="a058"></a>
 

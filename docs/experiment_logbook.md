@@ -6,6 +6,7 @@ The former DPPO entries E001 and E002 correspond to [E003](#e003) and [E004](#e0
 
 ## Table of contents
 
+- [E015 — Retarget Allegro joint configurations and commands to Wuji](#e015)
 - [E014 — Compare Wuji diffusion and Gaussian BC across seven data budgets](#e014)
 - [E013 — Replay selected DeXtreme episodes across policy architectures](#e013)
 - [E012 — Score all 17 distilled policies through natural termination](#e012)
@@ -20,6 +21,18 @@ The former DPPO entries E001 and E002 correspond to [E003](#e003) and [E004](#e0
 - [E003 — DeXtreme scratch DPPO at four execution horizons](#e003)
 - [E002 — DeXtreme cube reorientation at one billion steps per condition](#e002)
 - [E001 — EgoStand 6 Hz diffusion pretraining for Allegro](#e001)
+
+<a id="e015"></a>
+
+## E015 — 2026-12-17 13:33:53 -0600 — Retarget Allegro joint configurations and commands to Wuji
+
+Palm-relative inverse kinematics best preserved fingertip spacing in the pilot and produced 10 million usable training pairs in the full collection.
+
+![Mean absolute fingertip spacing error for three pilot mappings and the full collection](experiments/allegro-wuji/spacing.png)
+
+Across 8,192 pilot poses, mean spacing error fell from 27.75 mm for direct angle transfer to 8.50 mm for palm IK. The full dataset used a previous-pose penalty for measured states and a current-pose penalty for commands. Command geometry remained less accurate (22.82 mm versus 7.90 mm). Abrupt joint jumps persisted. The two stages used different samples, so the plot cannot isolate the effect of regularization.
+
+The Allegro teacher used its frozen final PPO training distribution. Only joint data and hand geometry entered the mapping. The dataset includes 32,652 additional validation pairs. No downstream pretraining or task evaluation ran. See the [equations, limitations and reproduction instructions](experiments/allegro-wuji/README.md), [per-file metrics and randomization settings](experiments/allegro-wuji/manifest.json) and [verification record](agent_logbook.md#a063).
 
 <a id="e014"></a>
 
