@@ -6,27 +6,44 @@ import json
 import os
 from pathlib import Path
 
-from score_1b import ppo_actor
-
 
 def collect(args, torch):
-    from env.dextreme import make_dextreme
+    if args.hand:
+        from play_env import make_dextreme
+        from score import ppo_actor
+    else:
+        from env.dextreme import make_dextreme
+        from score_1b import ppo_actor
 
     ck = torch.load(args.checkpoint, map_location="cpu", weights_only=False)
     if ck["frame"] != 1000734720 or ck["epoch"] != 20360:
         raise ValueError("Expected the final 1B PPO checkpoint")
+    if any("eigendexplore" in k for k in ck["model"]):
+        raise ValueError("Expected vanilla PPO weights")
     digest = hashlib.sha256(args.checkpoint.read_bytes()).hexdigest()
     env = make_dextreme(args)
     try:
+        protocol = getattr(env, "protocol", None)
+        if args.hand and (protocol is None or args.checkpoint != Path(os.environ["PPO_TEACHER"]).resolve()):
+            raise ValueError("Collection requires the selected PPO training environment and teacher")
         obs, _ = env.reset(seed=args.seed)
         width = obs["policy"].shape[-1]
+        if width != 2 * args.n + 18:
+            raise ValueError("Unexpected teacher observation width")
+        if args.hand:
+            sim = env.env
+            names = list(sim.gym.get_actor_dof_names(sim.envs[0], sim.allegro_hands[0]))
+            if names != json.loads(args.joints.read_text()):
+                raise ValueError("Simulator and teacher joint order differ")
+        else:
+            names = json.loads((args.bundle / "manifest.json").read_text())["host_joint_names"]
         actor = ppo_actor(args, ck, width)
         shape = (args.ticks, args.num_envs)
         data = {
             k: torch.empty((*shape, *dims), dtype=dtype, device=args.device)
             for k, dims, dtype in [
                 ("states", (width,), torch.float32),
-                ("actions", (16,), torch.float32),
+                ("actions", (args.n,), torch.float32),
                 ("reward", (), torch.float32),
                 ("terminated", (), torch.bool),
                 ("timeout", (), torch.bool),
@@ -36,7 +53,7 @@ def collect(args, torch):
         done = None
         for t in range(args.ticks):
             data["states"][t].copy_(obs["policy"])
-            action = actor(obs, done)[:, 0]
+            action = actor(obs, None if protocol else done)[:, 0]
             data["actions"][t].copy_(action)
             obs, reward, end, timeout, info = env.step(action)
             data["reward"][t].copy_(reward)
@@ -49,14 +66,13 @@ def collect(args, torch):
         for key in ("states", "actions", "reward"):
             if not torch.isfinite(data[key]).all():
                 raise ValueError(key)
-        manifest = json.loads((args.bundle / "manifest.json").read_text())
         meta = {
             "schema": 1,
             "teacher": args.checkpoint.name,
             "sha256": digest,
             "frame": ck["frame"],
             "policy_fields": list(env.actor_fields),
-            "joint_names": manifest["host_joint_names"],
+            "joint_names": names,
             "seed": args.seed,
             "ticks": args.ticks,
             "lanes": args.num_envs,
@@ -67,6 +83,8 @@ def collect(args, torch):
             "done_ticks": int((data["terminated"] | data["timeout"]).sum()),
             "mean_step_reward": data["reward"].mean().item(),
         }
+        if protocol:
+            meta["ppo_training"] = protocol
         tmp = args.output.with_suffix(".tmp")
         torch.save({k: v.cpu() for k, v in data.items()}, tmp)
         tmp.replace(args.output)
@@ -83,15 +101,22 @@ if __name__ == "__main__":
     parser.add_argument("split", choices=["train", "valid"])
     parser.add_argument("seed", type=int)
     parser.add_argument("ticks", type=int)
+    parser.add_argument("--hand", choices=["allegro", "wuji"])
+    parser.add_argument("--joints", type=Path)
     args = parser.parse_args()
     args.checkpoint = args.checkpoint.resolve(strict=True)
     args.output = args.output.resolve()
     if args.output.exists() or args.ticks < 1:
         parser.error("Use a fresh output and positive tick count")
     args.device, args.num_envs = "cuda:0", 1024
-    ed = Path(os.environ["ED"])
-    args.bundle = ed / "allegro1024"
-    os.chdir(json.loads((ed / "dextreme/installation.json").read_text())["host"])
+    args.n = 20 if args.hand == "wuji" else 16
+    if args.hand:
+        if not args.joints:
+            parser.error("--hand requires --joints and the matching host working directory")
+    else:
+        ed = Path(os.environ["ED"])
+        args.bundle = ed / "allegro1024"
+        os.chdir(json.loads((ed / "dextreme/installation.json").read_text())["host"])
     import isaacgym  # noqa: F401  # Must load before torch.
     import torch
 

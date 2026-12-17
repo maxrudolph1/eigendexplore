@@ -1,0 +1,30 @@
+{
+  "25000": {
+    "lane_prefixes": 128,
+    "context_only_rows": 160
+  },
+  "50000": {
+    "lane_prefixes": 128,
+    "context_only_rows": 172
+  },
+  "100000": {
+    "lane_prefixes": 256,
+    "context_only_rows": 316
+  },
+  "500000": {
+    "lane_prefixes": 1024,
+    "context_only_rows": 1436
+  },
+  "1000000": {
+    "lane_prefixes": 2048,
+    "context_only_rows": 2874
+  },
+  "5000000": {
+    "lane_prefixes": 3072,
+    "context_only_rows": 5766
+  },
+  "10000000": {
+    "lane_prefixes": 3072,
+    "context_only_rows": 8034
+  }
+}

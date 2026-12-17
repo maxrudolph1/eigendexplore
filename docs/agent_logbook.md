@@ -6,6 +6,12 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 
 ## Table of contents
 
+- [A058 — Verify and publish the Wuji BC learning curves](#a058)
+- [A057 — Restart the Wuji BC sweep with the final PPO training distribution](#a057)
+- [A056 — Compare full Wuji teacher episodes with the W&B training and evaluation metrics](#a056)
+- [A054 — Move the 14 Wuji BC fits to one A40 and measure paired training time](#a054)
+- [A053 — Launch a Wuji-only data sweep for four-step diffusion and Gaussian BC](#a053)
+- [A055 — Prepare paired Wuji and Allegro behavior cloning from 1B vanilla PPO](#a055)
 - [A051 — Queue two more three-billion-step PPO seeds for each DeXtreme hand and exploration method](#a051)
 - [A050 — Backfill the Allegro distillation experiments and replay examples](#a050)
 - [A049 — Reconcile the hand experiments and Allegro distillation records](#a049)
@@ -88,6 +94,70 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 - [DPPO-A003 — Add a standalone evaluation workflow](#dppo-a003)
 - [DPPO-A002 — Simplify pre-training data and support observation history](#dppo-a002)
 - [DPPO-A001 — Release the initial DPPO implementation](#dppo-a001)
+
+<a id="a058"></a>
+
+## A058 — 2026-12-16 19:03:17 -0600 — Verify and publish the Wuji BC learning curves
+
+Compiled [14 students and the teacher across 45 seed evaluations](experiments/wuji-bc/README.md) from [A057](#a057) into [E014](experiment_logbook.md#e014).
+
+The local run on allocation 151151 used the working copy based on `1a2d85b`. Verified 20,000 updates per policy, matched training intervals, finite scores, zero unfinished lanes and agreement between per-seed metrics and their means. The vanilla Wuji PPO teacher completed 98,773 poses across 3,072 full episodes (32.153 per episode). Diffusion BC completed the most poses at 10,000,000 training pairs (89,986 total, 29.292 per episode). Gaussian BC completed the most poses at 10,000,000 training pairs (94,801 total, 30.860 per episode). 0 of the 14 BC policies exceeded the teacher total.
+
+From the repository root use `python3 research/ppo_bc/wuji_compare.py "$BC_ROOT"` with BC_ROOT pointing to the cluster artifact directory `eigendexplore/wuji-bc-training-20261216`. Checkpoints remain under `<method>/<samples>/lstm-d<depth>/checkpoint.pt`. The [single-GPU instructions](wuji-bc-data.md#single-gpu-execution) describe reproduction. Evaluation and compilation are complete.
+
+<a id="a057"></a>
+
+## A057 — 2026-12-16 13:22:31 -0600 — Restart the Wuji BC sweep with the final PPO training distribution
+
+Restarted Wuji demonstration collection and teacher evaluation on interactive allocation 151151 after finding the distribution mismatch in [A056](#a056).
+
+Stopped the earlier evaluator and publication watcher from [A054](#a054). Preserved their outputs separately. The new run uses the resolved task from 151078_0 and fixes all 27 ADR ranges and smoothing at the 1B checkpoint values while retaining boundary sampling and recurrent memory across resets. The 64-tick pilot on 1,024 lanes passed the recurrent stream check with mean absolute replay error 3.56e-8. The teacher uses mean commands, so W&B training scores with sampled actions remain a different measurement.
+
+The [interactive protocol](wuji-bc-data.md#reproduction) runs all 14 new fits after data preparation in `eigendexplore/wuji-bc-training-20261216`. Run `bash research/ppo_bc/wuji_teacher.sh 303 404 505` in the same allocation. Collection, scoring and the local queue are active. Final results are pending.
+
+<a id="a056"></a>
+
+## A056 — 2026-12-16 13:10:23 -0600 — Compare full Wuji teacher episodes with the W&B training and evaluation metrics
+
+The Wuji teacher completed 1,759 poses in 3,072 full first episodes (0.573 per episode), well below 9.033 per episode in the final training window of [151078 task 0](https://forge.coreweave.com/wandb/maxrudolph/dppo/runs/dex1b-corrected-151078-wuji-joint_absolute-101).
+
+On main at `1a2d85b` with the ongoing [A054](#a054) changes, ran the [teacher comparison](wuji-bc-data.md#vanilla-ppo-comparison) in allocation 151151. Seeds 303, 404 and 505 completed 675, 579 and 505 poses with no unfinished lanes. W&B history steps 1018 and 1019 separate training from capped seed 202 evaluation (0.420 poses). Both log positive reach bonuses. Unlike [A040](#a040), lifting the cap cannot account for the gap. For each training shard, find the first terminated or timeout row per lane and sum goal labels through that row, then repeat through at most 480 ticks. Across seeds 810–812 the same first episodes completed 948 poses by 480 ticks and 1,413 by native termination.
+
+Compared checkpoint `env_state` with the fixed play preset. Action smoothing was 0.167425 in training versus 0.1878 at play. Fixed play uses broader randomization, including action latency up to 2.337 versus 0.3. Training samples Gaussian commands and keeps actor memory across resets. Evaluation scores the clipped mean from fresh recurrent state and limits consecutive goals to 30 versus 50. These effects have not been isolated. The publication watcher includes the full teacher results alongside the students. Next check the remaining 5M and 10M evaluations.
+
+<a id="a054"></a>
+
+## A054 — 2026-12-16 11:36:30 -0600 — Move the 14 Wuji BC fits to one A40 and measure paired training time
+
+Started the [A053 sweep](#a053) in pairs on allocation 151151 with the [local launcher](../research/ppo_bc/wuji_local.sh), keeping the original data and training protocol.
+
+The pending jobs 152723, 152726 and 152727 were cancelled before starting. The local run uses the working copy snapshot from main at `5a44692` with uncommitted BC changes. The collector finished all three training shards and the validation shard with zero maximum last-action error. The separate 40-update 10M smoke run and all seven nesting checks passed. The 25k fits started together at 11:36:16 with identical interval files. The first 1,000 updates took 10.63 s for diffusion and 10.13 s for Gaussian, projecting about 3.5 minutes per pair before loading, saving and evaluation. This is a timing estimate only.
+
+From the private `eigendexplore/wuji-bc-scale-20261216` directory run `bash check.sh` for all 14 states and latest metrics. The tmux session is `tmux -L wuji-bc-local attach -t scale`. The [single-GPU protocol](wuji-bc-data.md#single-gpu-execution) runs all fits before evaluation. The next check is for 14 trained markers, then 14 complete markers and both CSVs and the plot. Check `local.log` and `local/<method>-<samples>.log` if a stage fails.
+
+<a id="a053"></a>
+
+## A053 — 2026-12-16 11:24:29 -0600 — Launch a Wuji-only data sweep for four-step diffusion and Gaussian BC
+
+Submitted a [14-policy comparison](wuji-bc-data.md) using only demonstrations from the corrected [Wuji PPO teacher](#a048) on main at `5a44692` with uncommitted [A055](#a055) and sweep changes.
+
+Interactive allocation 151151 started collection. Slurm 152723 checks data and the 10M path, 152726 trains and evaluates with at most seven simultaneous tasks, and 152727 aggregates results. Each GPU task requests one A40, four CPUs and 20 GiB, with one hour for preparation and two hours per student. Pending diffusion-only jobs 152724 and 152725 were replaced before starting. Tasks 0–6 use four-step diffusion and 7–13 use diagonal Gaussian likelihood. Both use the same nested 25k, 50k, 100k, 500k, 1M, 5M and 10M labels, 20,000 updates and training seed 101.
+
+Both 100-update sampler checks covered all 25,000 usable labels on the short Wuji shard. The Gaussian loss matched PyTorch Normal, all 20 log scales changed and deterministic mean restoration passed. The first production shard contained 4,194,304 transitions and had zero action alignment error. A 1M subset contained 3,885 additional context rows. Temporary test inputs verified both report series, 14 summary rows and 42 seed rows. No production scores yet.
+
+In the private artifact directory `eigendexplore/wuji-bc-scale-20261216`, run `bash check.sh`. The code snapshot, `env.sh`, `collect.log`, `train-152726_<index>.log` and per-method checkpoints are there. For a fresh repeat source the environment, export a new BC_ROOT and follow the [reproduction steps](wuji-bc-data.md#reproduction). Next verify `subsets.json`, all 14 completion markers and the generated comparison.
+
+<a id="a055"></a>
+
+## A055 — 2026-12-16 10:59:24 -0600 — Prepare paired Wuji and Allegro behavior cloning from 1B vanilla PPO
+
+Prepared a [four-student comparison](paired-hand-bc.md) of direct recurrent BC and one-step recurrent diffusion BC using the corrected [Wuji 151078 task 0](#a048) and stock [Allegro 150974](#a047) vanilla teachers.
+
+On main at `5a44692`, working tree changes adapt the collector, recurrent widths, reset checks and scorer to both hands. The [launcher](../research/ppo_bc/hands.slurm) keeps fixed play settings throughout and uses separate datasets. Both final seed 101 teachers have 1,000,734,720 frames. The prior [Allegro distillation](ppo-distillation.md) used different weights.
+
+On allocation 151151, collected 64 ticks on 1,024 lanes per hand with seed 810. Both shards had zero next-action discrepancy. Teacher replay mean absolute errors were 4.37e-8 for Wuji and 6.40e-8 for Allegro. Both students per hand ran two optimizer steps and passed reconstruction and stream checks. The diffusion smoke checkpoints completed seed 303 first-episode scoring. The replay check reused the smoke data, so none of these checks estimates generalization.
+
+The cluster artifact directory `eigendexplore/bc-hands-20261216` contains the local environment, joint orders and smoke logs. No production jobs were submitted. For a full comparison run `bash submit.sh` in that directory, then check the audit, held-out metrics and three evaluation seeds per policy.
 
 <a id="a051"></a>
 

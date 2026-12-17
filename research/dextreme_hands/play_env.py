@@ -7,7 +7,8 @@ import torch
 
 
 class DextremeEnv:
-    def __init__(self, env, actor_fields, critic_fields):
+    def __init__(self, env, actor_fields, critic_fields, protocol=None):
+        self.protocol = protocol
         self.env = env
         self.actor_fields = tuple(actor_fields)
         self.critic_fields = tuple(critic_fields)
@@ -19,7 +20,9 @@ class DextremeEnv:
         }
 
     def reset(self, *, seed):
-        self.env.reset()
+        initial = self.env.reset()
+        if self.protocol is not None:
+            return self._observations(initial), {}
         # The native task initializes and resets in pre_physics_step.
         action = torch.zeros(
             (self.env.num_envs, self.env.num_actions), device=self.env.rl_device
@@ -40,6 +43,11 @@ class DextremeEnv:
 
 
 def make_dextreme(args, *, cameras=False):
+    if os.getenv("PPO_TASK_CONFIG"):
+        from training_env import make_training_env
+        if os.getenv("FIXED_PLAY") or cameras:
+            raise ValueError("PPO training distribution requires headless collection or scoring")
+        return make_training_env(args)
     import isaacgymenvs
     from hydra import compose, initialize_config_dir
     from isaacgymenvs.utils.utils import set_seed
@@ -50,10 +58,7 @@ def make_dextreme(args, *, cameras=False):
         f"seed={seed}",
         f"+task.rl_device={args.device}",
         f"task.env.numEnvs={args.num_envs}",
-        f"task.env.asset.assetFileName={args.hand}/hand.urdf",
         f"task.env.numActions={args.n}",
-        "task.env.startObjectPoseDY=-0.085",
-        "task.env.startObjectPoseDZ=0.068",
         "task.env.random_network_adversary.enable=False",
         "task.env.actionPenaltyScale=0",
         "task.env.actionDeltaPenaltyScale=0",
@@ -61,6 +66,14 @@ def make_dextreme(args, *, cameras=False):
         "task.task.adr.params.action_delay_prob.limits=[0,0]",
         "task.task.adr.params.action_delay_prob.delta=0.0",
     ]
+    if args.hand == "allegro":
+        overrides.append("task.env.asset.assetFileName=urdf/kuka_allegro_description/allegro_v4_caps.urdf")
+    else:
+        overrides.extend([
+            f"task.env.asset.assetFileName={args.hand}/hand.urdf",
+            "task.env.startObjectPoseDY=-0.085",
+            "task.env.startObjectPoseDZ=0.068",
+        ])
     if os.getenv("FIXED_PLAY"):
         import yaml
 

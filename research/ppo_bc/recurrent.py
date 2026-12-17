@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 import time
 from pathlib import Path
 
@@ -13,14 +14,14 @@ from student import normalize
 
 
 class Actor(nn.Module):
-    def __init__(self):
+    def __init__(self, n):
         super().__init__()
-        self.rnn = nn.LSTM(50, 1024)
+        self.rnn = nn.LSTM(2 * n + 18, 1024)
         self.layer_norm = nn.LayerNorm(1024)
         self.actor_mlp = nn.Sequential(
             nn.Linear(1024, 512), nn.ELU(), nn.Linear(512, 512), nn.ELU()
         )
-        self.mu = nn.Linear(512, 16)
+        self.mu = nn.Linear(512, n)
 
     def encode(self, states, memory):
         z, memory = self.rnn(states, memory)
@@ -31,21 +32,30 @@ class Actor(nn.Module):
         z = cond["state"]
         if x is not None:
             offset = torch.cat((x[:, 0], cond["times"][t]), dim=1)
-            z = torch.cat((z[:, :32] + offset, z[:, 32:]), dim=1)
+            width = offset.shape[1]
+            z = torch.cat((z[:, :width] + offset, z[:, width:]), dim=1)
         return self.mu(self.actor_mlp(z))[:, None]
 
 
 class Policy:
-    def __init__(self, depth, device):
-        self.actor = Actor().to(device)
+    def __init__(self, depth, device, n, gaussian=False):
+        self.n = n
+        self.actor = Actor(n).to(device)
         self.depth = depth
+        self.gaussian = gaussian
+        if gaussian:
+            if depth:
+                raise ValueError("Gaussian BC requires denoise=0")
+            # rl_games continuous_a2c_logstd with fixed_sigma uses a learned
+            # state-independent log standard deviation for each action.
+            self.actor.sigma = nn.Parameter(torch.zeros(n, device=device))
         if depth:
-            self.times = torch.eye(16, device=device)
+            self.times = torch.eye(n, device=device)
             self.ddpm = DiffusionModel(
                 self.actor,
                 1,
                 1024,
-                16,
+                n,
                 denoising_steps=depth,
                 predict_epsilon=False,
                 denoised_clip_value=None,
@@ -56,7 +66,7 @@ class Policy:
     def predict(self, z):
         if not self.depth:
             return self.actor(None, None, {"state": z})
-        x = torch.randn(len(z), 1, 16, device=z.device)
+        x = torch.randn(len(z), 1, self.n, device=z.device)
         for i in reversed(range(self.depth)):
             t = torch.full((len(z),), i, device=z.device)
             mu, logvar = self.ddpm.p_mean_var(x, t, {"state": z, "times": self.times})
@@ -65,14 +75,19 @@ class Policy:
         return x
 
     def loss(self, z, y, valid):
-        y = y.reshape(-1, 1, 16)
+        y = y.reshape(-1, 1, self.n)
         if self.depth:
             t = torch.randint(self.depth, (len(z),), device=z.device)
             noisy = self.ddpm.q_sample(y, t, torch.randn_like(y))
             pred = self.actor(noisy, t, {"state": z, "times": self.times})
         else:
             pred = self.actor(None, None, {"state": z})
-        error = (pred - y).square().mean((1, 2))
+        if self.gaussian:
+            log_std = self.actor.sigma
+            residual = (pred - y) * torch.exp(-log_std)
+            error = (0.5 * residual.square() + log_std + 0.5 * math.log(2 * math.pi)).mean((1, 2))
+        else:
+            error = (pred - y).square().mean((1, 2))
         return (error * valid.flatten()).sum() / valid.sum().clamp_min(1)
 
 
@@ -82,9 +97,11 @@ class RecurrentStudent:
     def __init__(self, ck, obs, device, execute):
         if ck["update"] != ck["config"]["steps"]:
             raise ValueError("Recurrent BC checkpoint is incomplete")
-        if execute != 1 or obs["policy"].shape[-1] != 50:
-            raise ValueError("Expected one target and 50 policy inputs")
-        self.policy = Policy(ck["config"]["denoise"], device)
+        n = len(ck["config"]["joint_names"])
+        if execute != 1 or obs["policy"].shape[-1] != 2 * n + 18:
+            raise ValueError("Expected one target and matching policy inputs")
+        self.policy = Policy(ck["config"]["denoise"], device, n,
+                             gaussian=ck["config"].get("distribution") == "gaussian")
         self.policy.actor.load_state_dict(ck["actor"])
         self.policy.actor.eval()
         self.mean, self.std = ck["mean"].to(device), ck["std"].to(device)
@@ -99,9 +116,10 @@ class RecurrentStudent:
 
 
 class Streams:
-    """Advance truncated sequences in each lane, stopping at its first reset."""
+    """Advance truncated sequences in each lane, following the teacher reset convention."""
 
-    def __init__(self, paths, device, length):
+    def __init__(self, paths, device, length, carry=False):
+        self.carry = carry
         shards = [torch.load(p, weights_only=True, map_location=device) for p in paths]
         self.x = torch.cat([d["states"] for d in shards], 1)
         self.y = torch.cat([d["actions"] for d in shards], 1)
@@ -114,12 +132,13 @@ class Streams:
     def advance(self, actor, lanes, mean, std):
         start = self.cursor[lanes]
         t = (start + self.offset).clamp_max(self.ticks - 1)
-        end = self.done[t, lanes] | (t == self.ticks - 1)
+        end = t == self.ticks - 1
+        if not self.carry:
+            end |= self.done[t, lanes]
         stop = torch.where(end, t + 1, self.ticks).amin(0)
         valid = start + self.offset < stop
-        # The teacher resets memory immediately after done. Its first command
-        # is ignored by the simulator, but that observation updates memory.
-        valid[0] &= (start == 0) | ~self.done[start - 1, lanes]
+        # Keep post-terminal inputs for recurrent context only.
+        valid &= (t == 0) | ~self.done[t - 1, lanes]
         x = normalize(self.x[t, lanes], mean, std)
         h, c = self.memory[:, lanes].unbind()
         z, memory = actor.encode(x, (h[None].contiguous(), c[None].contiguous()))
@@ -143,13 +162,25 @@ def train(args):
     for key in ("sha256", "joint_names", "policy_fields", "hz", "schema"):
         if any(m[key] != meta[0][key] for m in meta):
             raise ValueError(key)
-    streams = Streams(paths, device, 16)
-    std, mean = torch.std_mean(streams.x, dim=(0, 1))
+    protocol = meta[0].get("ppo_training")
+    if any(m.get("ppo_training") != protocol for m in meta) or (args.samples and not protocol):
+        raise ValueError("Expected matched PPO training data")
+    if args.samples is None:
+        streams = Streams(paths, device, 16, carry=bool(protocol))
+        std, mean = torch.std_mean(streams.x, dim=(0, 1))
+    else:
+        from budgets import BudgetStreams
+        streams = BudgetStreams(paths, device, 16, args.samples, 128, 101)
+        std, mean = torch.std_mean(streams.x[streams.labels], dim=0)
     std.clamp_min_(1e-4)
-    policy = Policy(args.denoise, device)
+    n = len(meta[0]["joint_names"])
+    if streams.x.shape[-1] != 2 * n + 18 or streams.y.shape[-1] != n:
+        raise ValueError("Demonstration dimensions disagree with joint order")
+    policy = Policy(args.denoise, device, n, gaussian=args.gaussian)
     actor = policy.actor
     cfg = dict(
         architecture="ppo_lstm",
+        ppo_training=protocol,
         denoise=args.denoise,
         plan=1,
         seed=101,
@@ -162,7 +193,12 @@ def train(args):
         parameters=sum(p.numel() for p in actor.parameters()),
         **{k: meta[0][k] for k in ("teacher", "sha256", "joint_names", "policy_fields", "hz")},
     )
+    if args.gaussian:
+        cfg.update(distribution="gaussian", loss="gaussian_nll", evaluation="clipped_mean")
     args.out.mkdir(exist_ok=False)
+    if args.samples is not None:
+        cfg.update(samples=args.samples, subset_seed=101, segments=len(streams.intervals))
+        torch.save(streams.intervals, args.out / "intervals.pt")
     (args.out / "config.json").write_text(json.dumps(cfg, indent=2) + "\n")
     opt = torch.optim.AdamW(actor.parameters(), lr=cfg["lr"], fused=True)
     schedule = torch.optim.lr_scheduler.CosineAnnealingLR(opt, args.steps, eta_min=3e-5)
@@ -172,9 +208,9 @@ def train(args):
     groups = streams.lanes // cfg["batch"]
     for step in range(1, args.steps + 1):
         idx = (step - 1) % groups
-        if idx == 0:
+        if args.samples is None and idx == 0:
             order = torch.randperm(streams.lanes, generator=rng, device=device).view(groups, -1)
-        z, y, valid = streams.advance(actor, order[idx], mean, std)
+        z, y, valid = streams.advance(actor, None if args.samples is not None else order[idx], mean, std)
         examples += valid.sum()
         loss = policy.loss(z, y, valid)
         opt.zero_grad(set_to_none=True)
@@ -213,6 +249,8 @@ if __name__ == "__main__":
     p.add_argument("out", type=Path)
     p.add_argument("--denoise", type=int, choices=[0, 1, 2, 4], required=True)
     p.add_argument("--steps", type=int, default=20000)
+    p.add_argument("--samples", type=int, help="Exact nested budget of usable action labels")
+    p.add_argument("--gaussian", action="store_true", help="Fit the PPO diagonal Gaussian by likelihood")
     args = p.parse_args()
     if args.steps < 1:
         p.error("Positive update count required")

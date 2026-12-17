@@ -6,6 +6,7 @@ The former DPPO entries E001 and E002 correspond to [E003](#e003) and [E004](#e0
 
 ## Table of contents
 
+- [E014 — Compare Wuji diffusion and Gaussian BC across seven data budgets](#e014)
 - [E013 — Replay selected DeXtreme episodes across policy architectures](#e013)
 - [E012 — Score all 17 distilled policies through natural termination](#e012)
 - [E011 — Measure the effect of truncating PPO evaluation at 480 ticks](#e011)
@@ -19,6 +20,20 @@ The former DPPO entries E001 and E002 correspond to [E003](#e003) and [E004](#e0
 - [E003 — DeXtreme scratch DPPO at four execution horizons](#e003)
 - [E002 — DeXtreme cube reorientation at one billion steps per condition](#e002)
 - [E001 — EgoStand 6 Hz diffusion pretraining for Allegro](#e001)
+
+<a id="e014"></a>
+
+## E014 — 2026-12-16 19:03:17 -0600 — Compare Wuji diffusion and Gaussian BC across seven data budgets
+
+Diffusion completed more poses at 1 budgets, Gaussian at 6, with 0 ties.
+
+![Completed poses, return and held-out action error for 14 Wuji policies](experiments/wuji-bc/comparison.png)
+
+The vanilla Wuji PPO teacher completed 98,773 poses across 3,072 full episodes (32.153 per episode). Diffusion BC completed the most poses at 10,000,000 training pairs (89,986 total, 29.292 per episode). Gaussian BC completed the most poses at 10,000,000 training pairs (94,801 total, 30.860 per episode). 0 of the 14 BC policies exceeded the teacher total.
+
+All 14 students used native demonstrations from the corrected seed 101 vanilla PPO teacher in [E008](#e008). Collection and evaluation used the same 27 final PPO training ranges, boundary sampling and action smoothing of 0.167425. The earlier fixed-play runs are excluded. Matched four-step diffusion and diagonal Gaussian LSTMs trained for 20,000 updates on each nested subset from 25,000 through 10 million usable pairs. Each policy completed 1,024 full episodes following randomized startup per simulator seed (303, 404, 505), totaling 43,008 student episodes and 3,072 teacher episodes. One training seed limits conclusions about training variation.
+
+See the [results and per-seed data](experiments/wuji-bc/README.md), [protocol](wuji-bc-data.md) and [verification record](agent_logbook.md#a058).
 
 <a id="e013"></a>
 

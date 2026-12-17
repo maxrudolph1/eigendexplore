@@ -1,0 +1,34 @@
+[
+  {
+    "shard": "train-0.pt",
+    "transitions": 4194304,
+    "last_action_mae": 0.0,
+    "last_action_max": 0.0,
+    "goals": 52467,
+    "done_ticks": 3592
+  },
+  {
+    "shard": "train-1.pt",
+    "transitions": 4194304,
+    "last_action_mae": 0.0,
+    "last_action_max": 0.0,
+    "goals": 50814,
+    "done_ticks": 4457
+  },
+  {
+    "shard": "train-2.pt",
+    "transitions": 4194304,
+    "last_action_mae": 0.0,
+    "last_action_max": 0.0,
+    "goals": 51803,
+    "done_ticks": 3958
+  },
+  {
+    "shard": "valid.pt",
+    "transitions": 1048576,
+    "last_action_mae": 0.0,
+    "last_action_max": 0.0,
+    "goals": 12491,
+    "done_ticks": 1451
+  }
+]

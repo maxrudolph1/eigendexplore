@@ -11,15 +11,16 @@ from student import normalize
 
 
 @torch.no_grad()
-def check(root, teacher):
+def check(root, teacher, depths):
     device = "cuda:0"
     torch.backends.cuda.matmul.allow_tf32 = False
     torch.backends.cudnn.allow_tf32 = False
     split = root / "data/valid.pt"
+    carry = bool(json.loads(split.with_suffix(".json").read_text()).get("ppo_training"))
     data = torch.load(split, weights_only=True, map_location=device)
     weights = torch.load(teacher, weights_only=False, map_location="cpu")["model"]
     state = {k.split("_orig_mod.")[-1]: v for k, v in weights.items()}
-    actor = Actor().to(device).eval()
+    actor = Actor(data["actions"].shape[-1]).to(device).eval()
     actor.load_state_dict(
         {
             k: state["a2c_network." + ("rnn." if k.startswith("rnn.") else "") + k]
@@ -36,12 +37,13 @@ def check(root, teacher):
     for x, end in zip(data["states"], done):
         z, memory = actor.encode(normalize(x, mean, std)[None], memory)
         outputs.append(actor(None, None, {"state": z})[:, 0].clamp(-1, 1))
-        memory = tuple(m.masked_fill(end[None, :, None], 0) for m in memory)
+        if not carry:
+            memory = tuple(m.masked_fill(end[None, :, None], 0) for m in memory)
     replay = torch.stack(outputs)
     err = (replay - data["actions"]).abs()
     print("teacher replay MAE/max", err.mean().item(), err.max().item())
     assert err.mean() < 1e-4
-    streams = Streams([split], device, 16)
+    streams = Streams([split], device, 16, carry=carry)
     lanes = torch.arange(1024, device=device)
     for _ in range(80):
         start = streams.cursor.clone()
@@ -49,11 +51,12 @@ def check(root, teacher):
         pred = actor(None, None, {"state": z}).view_as(y).clamp(-1, 1)
         t = (start + streams.offset).clamp_max(len(done) - 1)
         expected = valid[t, lanes] & (start + streams.offset < len(done))
-        expected[1:] &= ~done[t[:-1], lanes].cummax(0).values
+        if not carry:
+            expected[1:] &= ~done[t[:-1], lanes].cummax(0).values
         assert torch.equal(mask, expected)
         torch.testing.assert_close(pred[mask], replay[t, lanes][mask], rtol=0, atol=1e-3)
     print("PPO weights and stream checks passed")
-    for depth in (0, 1, 2, 4):
+    for depth in depths:
         dest = root / f"lstm-d{depth}"
         ck = torch.load(dest / "checkpoint.pt", map_location="cpu", weights_only=True)
         assert ck["update"] == ck["config"]["steps"]
@@ -64,7 +67,8 @@ def check(root, teacher):
             obs = {"policy": x}
             student.observe(obs)
             errors.append(student(obs)[:, 0] - y)
-            student.memory = tuple(m.masked_fill(end[None, :, None], 0) for m in student.memory)
+            if not carry:
+                student.memory = tuple(m.masked_fill(end[None, :, None], 0) for m in student.memory)
         error = torch.stack(errors)[valid]
         row = {
             "depth": depth,
@@ -80,5 +84,6 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("root", type=Path)
     p.add_argument("teacher", type=Path)
+    p.add_argument("--depths", type=int, nargs="+", default=[0, 1, 2, 4])
     args = p.parse_args()
-    check(args.root, args.teacher)
+    check(args.root, args.teacher, args.depths)
