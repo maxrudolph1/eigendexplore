@@ -6,6 +6,7 @@ The former DPPO entries E001 and E002 correspond to [E003](#e003) and [E004](#e0
 
 ## Table of contents
 
+- [E016 — Transfer Allegro demonstrations to Wuji across denoising cutoffs](#e016)
 - [E015 — Retarget Allegro joint configurations and commands to Wuji](#e015)
 - [E014 — Compare Wuji diffusion and Gaussian BC across seven data budgets](#e014)
 - [E013 — Replay selected DeXtreme episodes across policy architectures](#e013)
@@ -21,6 +22,22 @@ The former DPPO entries E001 and E002 correspond to [E003](#e003) and [E004](#e0
 - [E003 — DeXtreme scratch DPPO at four execution horizons](#e003)
 - [E002 — DeXtreme cube reorientation at one billion steps per condition](#e002)
 - [E001 — EgoStand 6 Hz diffusion pretraining for Allegro](#e001)
+
+<a id="e016"></a>
+
+## E016 — 2026-12-18 10:38:53 -0600 — Transfer Allegro demonstrations to Wuji across denoising cutoffs
+
+At 100k Wuji examples, the best transfer policy completed 6,486 poses in 3,072 episodes, beating [scratch diffusion and Gaussian BC](#e014) by 26.2% and 9.9% respectively.
+
+![Completed poses for both Allegro-to-Wuji mappings, ten denoising schedules and five target budgets alongside the scratch baselines](experiments/wuji-transfer/rollouts.png)
+
+The 0.25 split led both mappings at 50k and 100k. At 50k it beat only diffusion. At 25k just one of 20 settings beat diffusion, and none beat Gaussian. At 500k and 1M all 40 transfer policies fell short of both baselines.
+
+We compared [palm IK](#e015) with the same fit plus a 12 mm/rad joint-angle penalty. Each mapping used 10M Allegro labels. The winning 100k policy used the angle penalty, pretrained on the three noisiest steps and fine-tuned on the cleanest step. Fine-tuning the same checkpoint on all four steps yielded 3,219 poses. All evaluations used all four reverse steps.
+
+Eight source models and 100 fine-tuned policies used 20,000 updates per stage. Transfer adds a pretraining stage to the scratch budget. Three simulator seeds (303, 404, 505) gave 307,200 full episodes across the sweep. With one training seed (101) and no low-noise-only scratch control, the study cannot isolate the contribution of pretraining or establish robustness across training seeds.
+
+See the [protocol and reproduction commands](experiments/wuji-transfer/README.md), [policy totals](experiments/wuji-transfer/comparison.csv), [per-seed rollouts](experiments/wuji-transfer/per-seed.csv) and [verification record](agent_logbook.md#a065).
 
 <a id="e015"></a>
 

@@ -6,6 +6,7 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 
 ## Table of contents
 
+- [A066 — Match scratch Wuji training to Ambient’s 40,000 updates](#a066)
 - [A065 — Verify all 100 Wuji transfer policies in full rollouts](#a065)
 - [A064 — Launch Wuji transfer across noise cutoffs and two mappings](#a064)
 - [A063 — Document the Allegro to Wuji mapping and dataset](#a063)
@@ -102,13 +103,33 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 - [DPPO-A002 — Simplify pre-training data and support observation history](#dppo-a002)
 - [DPPO-A001 — Release the initial DPPO implementation](#dppo-a001)
 
+<a id="a066"></a>
+
+## A066 — 2026-12-18 12:32:08 -0600 — Match scratch Wuji training to Ambient’s 40,000 updates
+
+Both 0.25-split Ambient mappings beat both 40k scratch methods at 50k and 100k target samples, and neither did at 25k, 500k or 1M.
+
+On main at f462024 I trained ten new policies from scratch with the [E014](experiment_logbook.md#e014) configuration and one cosine decay over 40,000 updates. The [E016](experiment_logbook.md#e016) comparison uses 20k source and 20k target updates, with the three noisiest steps on Allegro and only the cleanest on Wuji. This matches update counts and nominal batch size. Scratch has twice the Wuji updates. Optimizer resets, per-update cost, shared source checkpoints and concurrent GPU use make elapsed times different. The [totals and training times](experiments/wuji-scratch40/comparison.csv) give training loop seconds per stage. The [chart](experiments/wuji-scratch40/rollouts.png) shows the 20k scratch baselines too. Eight of ten scratch scores fell with longer training. At 50k, 20k Gaussian still beat Ambient. At 100k, angle-penalized Ambient completed 6,486 poses against 4,252 for 40k diffusion and 5,344 for 40k Gaussian. Training seed 101 alone limits inference.
+
+Ran one diffusion and one Gaussian process together per A40 in interactive allocations 152788 (100k, 50k, 25k), 152789 (500k) and 154266 (1M), each step using four CPUs and 22 GB. All six processes exited zero. With the E014 hand environment, BC_ROOT pointing at the completed scratch sweep, BC_REPO at the checkout and OUT a fresh shared directory, reproduce from the repository root for each method. TRANSFER points to the E016 sweep and REPORT to a results directory.
+
+```bash
+for method in diffusion gaussian; do
+  bash research/ppo_bc/wuji_scratch40.sh "$method" 100000 50000 25000 500000 1000000
+done
+python3 research/ppo_bc/wuji_scratch40_report.py "$BC_ROOT" "$OUT" "$TRANSFER" "$REPORT"
+python3 research/ppo_bc/wuji_scratch40_plot.py "$REPORT"
+```
+
+Verified all ten final checkpoints and finite actor tensors, exact subset intervals and configs differing only in step count. Checked the [seed scores](experiments/wuji-scratch40/per-seed.csv) against reward bonuses and simulator settings. All 30,720 new episodes across seeds 303, 404 and 505 finished before the cap. Study complete.
+
 <a id="a065"></a>
 
 ## A065 — 2026-12-18 10:38:53 -0600 — Verify all 100 Wuji transfer policies in full rollouts
 
 The 0.25 split with the joint-angle penalty beat scratch diffusion by 26.2% at 100k target pairs, while none of the 40 transfer runs at 500k or 1M beat scratch diffusion.
 
-Completed [A064](#a064) on main based on b950a08. The second mapping verified all 10M labels, with mean pose and command spacing errors of 7.52 and 20.42 mm. Added idle interactive allocation 154266 for the final budget and canceled unused pending backfill tasks. The [study](experiments/wuji-transfer/README.md) gives reproduction commands, both mapping protocols, the [rollout matrix](experiments/wuji-transfer/rollouts.png), [totals](experiments/wuji-transfer/comparison.csv) and [per-seed scores](experiments/wuji-transfer/per-seed.csv). The [scratch sweep](experiment_logbook.md#e014) and [original mapping](experiment_logbook.md#e015) were reused.
+Completed [A064](#a064) and [E016](experiment_logbook.md#e016) on main based on b950a08. The second mapping verified all 10M labels, with mean pose and command spacing errors of 7.52 and 20.42 mm. Added idle interactive allocation 154266 for the final budget and canceled unused pending backfill tasks. The [study](experiments/wuji-transfer/README.md) gives reproduction commands, both mapping protocols, the [rollout matrix](experiments/wuji-transfer/rollouts.png), [totals](experiments/wuji-transfer/comparison.csv) and [per-seed scores](experiments/wuji-transfer/per-seed.csv). The [scratch sweep](experiment_logbook.md#e014) and [original mapping](experiment_logbook.md#e015) were reused.
 
 Checked eight source checkpoints and 100 target checkpoints at update 20,000, matched the 100 sets of training intervals to scratch, and compared the 300 score files with their reach bonuses and CSV totals. All 307,200 evaluation episodes finished before the cap. Some workers repeated validation after a completed task, reusing existing seed files. Counted each configuration and seed once. Added a completion record inside the worker lock and tested duplicate claims and failure propagation with stubbed subprocesses. The frozen training, scoring and mapping code used for the runs is unchanged. One training seed per condition limits conclusions. A useful follow-up would compare matched 0.25 splits and low-noise-only scratch runs over independent training seeds at 50k and 100k.
 
