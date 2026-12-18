@@ -72,7 +72,7 @@ class Hand:
         return np.stack(points, 2), np.stack(axes, 2)
 
 
-def solve(src, dst, angles, anchor, *, prior=None, penalty=0., iterations=24):
+def solve(src, dst, angles, anchor, *, prior=None, penalty=0., angle_penalty=0., iterations=24):
     q = angles.reshape(-1, 4, 4)[:, [3, 0, 1, 2]]
     points, _ = src.fk(q)
     # Match intermediate joints and tips relative to each fixed finger base.
@@ -98,6 +98,8 @@ def solve(src, dst, angles, anchor, *, prior=None, penalty=0., iterations=24):
         x = np.where(present, reference, initial)
         weight = present * penalty ** 2
     start = x.copy()
+    # Penalize distance to the reordered, limit-clipped source angles.
+    angle_weight = angle_penalty ** 2
     weights = np.array([0.5, 0.5, 1.0])[:, None]
     mask = np.arange(4) < np.arange(2, 5)[:, None]
     best = np.full(q.shape[:2], np.inf)
@@ -108,6 +110,7 @@ def solve(src, dst, angles, anchor, *, prior=None, penalty=0., iterations=24):
         residual = (delta * weights).reshape(*q.shape[:2], 9, 1)
         cost = (residual ** 2).sum((-2, -1))
         cost += (weight * (x - start) ** 2).sum(-1)
+        cost += angle_weight * ((x - initial) ** 2).sum(-1)
         result = np.where((cost < best)[..., None], x, result)
         best = np.minimum(cost, best)
         # Revolute joint Jacobian, zero for points upstream of each axis.
@@ -115,8 +118,9 @@ def solve(src, dst, angles, anchor, *, prior=None, penalty=0., iterations=24):
         jac = np.cross(axis[:, :, None], lever) * mask[..., None]
         jac = (jac.swapaxes(-1, -2) * weights[..., None]).reshape(*q.shape[:2], 9, 4)
         jt = jac.swapaxes(-1, -2)
-        hessian = jt @ jac + (100 + np.asarray(weight)[..., None]) * np.eye(4)
+        hessian = jt @ jac + (100 + angle_weight + np.asarray(weight)[..., None]) * np.eye(4)
         rhs = jt @ residual + (weight * (start - x))[..., None]
+        rhs += angle_weight * (initial - x)[..., None]
         # Re-solve over free joints when a proposed step exceeds the limits.
         step = np.linalg.solve(hessian, rhs)[..., 0]
         fixed = np.zeros_like(x, dtype=bool)

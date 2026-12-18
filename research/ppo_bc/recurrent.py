@@ -74,10 +74,10 @@ class Policy:
             x = mu + std * torch.randn_like(x)
         return x
 
-    def loss(self, z, y, valid):
+    def loss(self, z, y, valid, low=0, high=None, action_mask=None):
         y = y.reshape(-1, 1, self.n)
         if self.depth:
-            t = torch.randint(self.depth, (len(z),), device=z.device)
+            t = torch.randint(low, high or self.depth, (len(z),), device=z.device)
             noisy = self.ddpm.q_sample(y, t, torch.randn_like(y))
             pred = self.actor(noisy, t, {"state": z, "times": self.times})
         else:
@@ -87,7 +87,11 @@ class Policy:
             residual = (pred - y) * torch.exp(-log_std)
             error = (0.5 * residual.square() + log_std + 0.5 * math.log(2 * math.pi)).mean((1, 2))
         else:
-            error = (pred - y).square().mean((1, 2))
+            squared = (pred - y).square()
+            if action_mask is not None:
+                mask = valid.reshape(-1, 1, 1) & action_mask
+                return (squared * mask).sum() / mask.sum().clamp_min(1)
+            error = squared.mean((1, 2))
         return (error * valid.flatten()).sum() / valid.sum().clamp_min(1)
 
 
@@ -149,7 +153,7 @@ class Streams:
 
 
 def train(args):
-    device = "cuda:0"
+    device = args.device
     torch.manual_seed(101)
     torch.backends.cuda.matmul.allow_tf32 = True
     paths = sorted(args.data.glob("train-*.pt"))
@@ -195,12 +199,29 @@ def train(args):
     )
     if args.gaussian:
         cfg.update(distribution="gaussian", loss="gaussian_nll", evaluation="clipped_mean")
+    if args.pretrained:
+        ck = torch.load(args.pretrained, weights_only=True, map_location=device)
+        source = ck["config"]
+        if (source["joint_names"] != cfg["joint_names"] or source["denoise"] != 4
+                or ck["update"] != source["steps"] or source["stage"] != "pretrain"
+                or args.denoise != 4 or args.high < source["low"]):
+            raise ValueError("Incompatible pretraining checkpoint or uncovered noise levels")
+        actor.load_state_dict(ck["actor"])
+        cfg.update(stage="finetune", source=source, high=args.high, low=0)
+    elif args.high is not None:
+        raise ValueError("Restricted fine-tuning requires a source checkpoint")
+    fit(args, streams, policy, cfg, mean, std)
+
+
+def fit(args, streams, policy, cfg, mean, std, action_mask=None):
+    device = mean.device
+    actor = policy.actor
     args.out.mkdir(exist_ok=False)
     if args.samples is not None:
         cfg.update(samples=args.samples, subset_seed=101, segments=len(streams.intervals))
         torch.save(streams.intervals, args.out / "intervals.pt")
     (args.out / "config.json").write_text(json.dumps(cfg, indent=2) + "\n")
-    opt = torch.optim.AdamW(actor.parameters(), lr=cfg["lr"], fused=True)
+    opt = torch.optim.AdamW(actor.parameters(), lr=cfg["lr"], fused=device.type == "cuda")
     schedule = torch.optim.lr_scheduler.CosineAnnealingLR(opt, args.steps, eta_min=3e-5)
     rng = torch.Generator(device=device).manual_seed(101)
     started = time.monotonic()
@@ -212,7 +233,7 @@ def train(args):
             order = torch.randperm(streams.lanes, generator=rng, device=device).view(groups, -1)
         z, y, valid = streams.advance(actor, None if args.samples is not None else order[idx], mean, std)
         examples += valid.sum()
-        loss = policy.loss(z, y, valid)
+        loss = policy.loss(z, y, valid, cfg.get("low", 0), cfg.get("high"), action_mask)
         opt.zero_grad(set_to_none=True)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(actor.parameters(), 1.0)
@@ -251,7 +272,12 @@ if __name__ == "__main__":
     p.add_argument("--steps", type=int, default=20000)
     p.add_argument("--samples", type=int, help="Exact nested budget of usable action labels")
     p.add_argument("--gaussian", action="store_true", help="Fit the PPO diagonal Gaussian by likelihood")
+    p.add_argument("--pretrained", type=Path)
+    p.add_argument("--high", type=int, choices=range(1, 5))
+    p.add_argument("--device", default="cuda:0")
     args = p.parse_args()
+    if args.pretrained and args.high is None:
+        p.error("Specify the exclusive upper noise index with --high")
     if args.steps < 1:
         p.error("Positive update count required")
     train(args)

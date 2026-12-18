@@ -6,6 +6,8 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 
 ## Table of contents
 
+- [A065 — Verify all 100 Wuji transfer policies in full rollouts](#a065)
+- [A064 — Launch Wuji transfer across noise cutoffs and two mappings](#a064)
 - [A063 — Document the Allegro to Wuji mapping and dataset](#a063)
 - [A062 — Retarget ten million Allegro training labels to Wuji](#a062)
 - [A061 — Build joint-only Wuji pretraining pairs from the Allegro teacher](#a061)
@@ -99,6 +101,30 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 - [DPPO-A003 — Add a standalone evaluation workflow](#dppo-a003)
 - [DPPO-A002 — Simplify pre-training data and support observation history](#dppo-a002)
 - [DPPO-A001 — Release the initial DPPO implementation](#dppo-a001)
+
+<a id="a065"></a>
+
+## A065 — 2026-12-18 10:38:53 -0600 — Verify all 100 Wuji transfer policies in full rollouts
+
+The 0.25 split with the joint-angle penalty beat scratch diffusion by 26.2% at 100k target pairs, while none of the 40 transfer runs at 500k or 1M beat scratch diffusion.
+
+Completed [A064](#a064) on main based on b950a08. The second mapping verified all 10M labels, with mean pose and command spacing errors of 7.52 and 20.42 mm. Added idle interactive allocation 154266 for the final budget and canceled unused pending backfill tasks. The [study](experiments/wuji-transfer/README.md) gives reproduction commands, both mapping protocols, the [rollout matrix](experiments/wuji-transfer/rollouts.png), [totals](experiments/wuji-transfer/comparison.csv) and [per-seed scores](experiments/wuji-transfer/per-seed.csv). The [scratch sweep](experiment_logbook.md#e014) and [original mapping](experiment_logbook.md#e015) were reused.
+
+Checked eight source checkpoints and 100 target checkpoints at update 20,000, matched the 100 sets of training intervals to scratch, and compared the 300 score files with their reach bonuses and CSV totals. All 307,200 evaluation episodes finished before the cap. Some workers repeated validation after a completed task, reusing existing seed files. Counted each configuration and seed once. Added a completion record inside the worker lock and tested duplicate claims and failure propagation with stubbed subprocesses. The frozen training, scoring and mapping code used for the runs is unchanged. One training seed per condition limits conclusions. A useful follow-up would compare matched 0.25 splits and low-noise-only scratch runs over independent training seeds at 50k and 100k.
+
+<a id="a064"></a>
+
+## A064 — 2026-12-18 00:00:38 -0600 — Launch Wuji transfer across noise cutoffs and two mappings
+
+Launched a 100-policy diffusion transfer study with matched scratch comparisons from [E014](experiment_logbook.md#e014).
+
+On main at b950a08, reused [E015](experiment_logbook.md#e015) and launched a second mapping of the same trajectories with a 12 mm/rad penalty toward reordered, limit-clipped Allegro angles in both fits. The original joint-origin, fingertip and continuity terms remain. Held-out command spacing MAE changed from 23.44 to 20.98 mm. Large jumps remain. Rebuild with the [A061](#a061) converter and [A062](#a062) builder using --angle-penalty 12 on both, a fresh output root and the same raw source directory. Job 155145 uses eight CPU workers and 12 GB.
+
+The [source trainer](../research/ppo_bc/wuji_source.py) uses ten million labels, carries lane history, masks invalid times and the four missing action targets, and keeps absent task inputs zero. [Fine-tuning](../research/ppo_bc/recurrent.py) transfers actor weights, recomputes target statistics, restores all inputs and outputs, and starts a new optimizer. Each stage uses the E014 budget of 20,000 updates, seed 101. Four equally spaced bin centers represent diffusion time. Train source indices k through 3 for k in 0, 1, 2, 3. For each positive k train target indices 0 through k−1 or all four. For k=0 test all four possible prefix lengths. Each mapping uses the same five nested target sets from 25k through 1M. Test all four reverse steps on 1,024 complete post-startup episodes per seed 303, 404, 505. One training seed limits generalization claims. Transfer adds 20,000 updates relative to scratch.
+
+CPU test 155146 passed two updates per stage and matched 25k intervals. The GPU pilot passed 40 updates per stage and one full 1,024-lane rollout. Replaced queued copies 155147 and 155149–155152 with interactive allocations 152788 and 152789 and backfill array 155158 (72 tasks, throttle 8, one GPU, two CPUs, 14 GB, 105 minutes per task). Four original-mapping source fits reached 20k. The first four 100k target fits started. Check mapping completion, worker exits and rollout counts next.
+
+From the sweep root with the frozen code tree and env.sh defining the E014 environment, OUT, SOURCE and BC_ROOT, run python3 code/research/ppo_bc/wuji_worker.py --once to claim one pending task. The [worker](../research/ppo_bc/wuji_worker.py) locks each task and retries interruptions up to three attempts. See work/*.log and [the launcher](../research/ppo_bc/wuji_transfer.sh). Refresh comparison.csv and per-seed.csv with python3 code/research/ppo_bc/wuji_transfer_report.py "$OUT" "$BC_ROOT". The [report](../research/ppo_bc/wuji_transfer_report.py) reproduced zero differences when comparing scratch scores with themselves at all five sizes.
 
 <a id="a063"></a>
 

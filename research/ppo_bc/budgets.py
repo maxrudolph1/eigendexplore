@@ -51,11 +51,14 @@ class BudgetStreams:
 
         self.x, self.y = gather("states"), gather("actions")
         self.labels = ((tick == 0) | ~done[tick - 1, lane]).to(device)
+        self.initialize(offsets, lengths, device, length, batch)
+
+    def initialize(self, offsets, lengths, device, length, batch):
         self.starts = offsets.to(device)
         self.ends = (offsets + lengths).to(device)
         self.lanes = batch
         self.offset = torch.arange(length, device=device)[:, None]
-        self.episode = torch.arange(batch, device=device) % len(start)
+        self.episode = torch.arange(batch, device=device) % len(offsets)
         self.next_id = torch.tensor(batch, device=device)
         self.cursor = self.starts[self.episode]
         self.memory = self.x.new_zeros(2, batch, 1024)

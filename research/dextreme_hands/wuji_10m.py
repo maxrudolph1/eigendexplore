@@ -35,6 +35,10 @@ def verify(path, protocol, seed, remaining):
 def build(args):
     src, dst = Hand(args.allegro, True), Hand(args.wuji, False)
     protocol = json.loads(args.validation.with_suffix(".json").read_text())["ppo_training"]
+    def check_angle(path):
+        if json.loads(path.with_suffix(".json").read_text()).get("angle_prior_mm_per_rad", 0.) != args.angle_penalty:
+            raise ValueError("Angle penalty mismatch")
+    check_angle(args.validation)
     heldout = verify(args.validation, protocol, 910, 10_000_000)
     out = args.root / "train"
     out.mkdir(exist_ok=True)
@@ -51,12 +55,13 @@ def build(args):
             budget = min(remaining, done.size - int(done[:-1].sum()))
         if not target.exists():
             print("Mapping", raw.name, budget, time.ctime(), flush=True)
-            tensors, meta = convert(src, dst, raw, args.checkpoint, args.workers, budget)
+            tensors, meta = convert(src, dst, raw, args.checkpoint, args.workers, budget, args.angle_penalty)
             tmp = target.with_suffix(".tmp")
             torch.save(tensors, tmp)
             target.with_suffix(".json").write_text(json.dumps(meta, indent=2, allow_nan=False))
             tmp.replace(target)
             del tensors
+        check_angle(target)
         record = verify(target, protocol, 810 + index, remaining)
         assert record["usable"] == budget
         records.append(record)
@@ -77,4 +82,5 @@ if __name__ == "__main__":
     for name in ("allegro", "wuji", "checkpoint", "root", "validation"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--workers", type=int, default=10)
+    parser.add_argument("--angle-penalty", type=float, default=0.)
     build(parser.parse_args())

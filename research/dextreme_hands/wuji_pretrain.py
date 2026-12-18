@@ -12,22 +12,22 @@ from allegro_to_wuji import Hand, SOURCE, TARGET, solve
 
 
 def map_lanes(batch):
-    src, dst, q, desired, done = batch
+    src, dst, q, desired, done, angle_penalty = batch
     state = np.empty((*done.shape, 20))
     command = np.empty_like(state)
     gap = np.empty((2, *done.shape, 6))
     for t in range(len(q)):
         # Only use past measurements for the state. Never condition it on a label.
         prior = None if t == 0 else np.where(done[t-1, :, None], np.nan, state[t-1])
-        state[t], _, errors = solve(src, dst, q[t], "palm", prior=prior, penalty=18., iterations=10)
+        state[t], _, errors = solve(src, dst, q[t], "palm", prior=prior, penalty=18., angle_penalty=angle_penalty, iterations=10)
         gap[0, t] = errors[1]
         # Keep the target on the same IK branch as the measured hand.
-        command[t], _, errors = solve(src, dst, desired[t], "palm", prior=state[t], penalty=12., iterations=12)
+        command[t], _, errors = solve(src, dst, desired[t], "palm", prior=state[t], penalty=12., angle_penalty=angle_penalty, iterations=12)
         gap[1, t] = errors[1]
     return state, command, gap
 
 
-def convert(src, dst, path, checkpoint, workers=1, budget=None):
+def convert(src, dst, path, checkpoint, workers=1, budget=None, angle_penalty=0.):
     with np.load(path) as data:
         meta = json.loads(str(data["metadata"]))
         q, a, done, limits = (data[k] for k in ("q", "actions", "done", "limits"))
@@ -53,12 +53,12 @@ def convert(src, dst, path, checkpoint, workers=1, budget=None):
         meta["ticks"] = ticks
     desired = limits[0] + (a + 1) * .5 * (limits[1] - limits[0])
     if workers == 1:
-        state, command, gap = map_lanes((src, dst, q, desired, done))
+        state, command, gap = map_lanes((src, dst, q, desired, done, angle_penalty))
     else:
         # Each worker receives whole time series to keep the causal prior intact.
         chunks = zip(*(np.array_split(v, workers, axis=1) for v in (q, desired, done)))
         with multiprocessing.get_context("fork").Pool(workers) as pool:
-            results = pool.map(map_lanes, [(src, dst, *chunk) for chunk in chunks])
+            results = pool.map(map_lanes, [(src, dst, *chunk, angle_penalty) for chunk in chunks])
         state, command, gap = [np.concatenate(parts, axis=axis)
                                for parts, axis in zip(zip(*results), (1, 1, 2))]
     lo, hi = dst.limits
@@ -79,7 +79,7 @@ def convert(src, dst, path, checkpoint, workers=1, budget=None):
                    action_mask=np.arange(20) < 16, input_mask=np.r_[np.ones(20), np.zeros(18), np.ones(20)].astype(bool))
     meta.update(source_joint_names=SOURCE, joint_names=TARGET, anchor="palm",
                 state_fields=["normalized_measured_positions", "unused_18", "previous_normalized_command"],
-                state_prior_mm_per_rad=18, command_prior_mm_per_rad=12, usable=int(valid.sum()),
+                angle_prior_mm_per_rad=angle_penalty, state_prior_mm_per_rad=18, command_prior_mm_per_rad=12, usable=int(valid.sum()),
                 state_gap_mae_mm=float(gap[0][valid].mean()), command_gap_mae_mm=float(gap[1][valid].mean()),
                 largest_state_step_rad=float(np.abs(np.diff(state, axis=0))[valid[1:]].max()))
     print({k: meta[k] for k in ("split", "usable", "state_gap_mae_mm", "command_gap_mae_mm", "largest_state_step_rad")})
@@ -90,8 +90,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("allegro", "wuji", "checkpoint", "source", "output"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--angle-penalty", type=float, default=0.)
     args = parser.parse_args()
-    tensors, meta = convert(Hand(args.allegro, True), Hand(args.wuji, False), args.source, args.checkpoint)
+    tensors, meta = convert(Hand(args.allegro, True), Hand(args.wuji, False), args.source, args.checkpoint, angle_penalty=args.angle_penalty)
     with args.output.open("xb") as stream:
         torch.save(tensors, stream)
     with args.output.with_suffix(".json").open("x") as stream:
