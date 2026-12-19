@@ -1,4 +1,4 @@
-"""Record aligned state and command pairs from the Allegro training distribution."""
+"""Record aligned state and command pairs from a hand teacher training distribution."""
 
 import argparse
 import json
@@ -15,8 +15,8 @@ from score import ppo_actor
 
 
 @torch.no_grad()
-def collect(root, split, seed, ticks, lanes):
-    args = argparse.Namespace(hand="allegro", n=16, seed=seed, device="cuda:0", num_envs=1024)
+def collect(root, split, seed, ticks, lanes, hand, order):
+    args = argparse.Namespace(hand=hand, n=len(order), seed=seed, device="cuda:0", num_envs=1024)
     ck = torch.load(os.environ["PPO_TEACHER"], map_location="cpu", weights_only=False)
     torch.backends.cuda.matmul.allow_tf32 = torch.backends.cudnn.allow_tf32 = False
     env = make_dextreme(args)
@@ -24,11 +24,11 @@ def collect(root, split, seed, ticks, lanes):
         obs, _ = env.reset(seed=seed)
         sim = env.env
         names = list(sim.gym.get_actor_dof_names(sim.envs[0], sim.allegro_hands[0]))
-        if names != SOURCE or not env.protocol or env.actor_fields[-1] != "last_actions":
-            raise ValueError("Expected the native Allegro training environment")
+        if names != order or not env.protocol or env.actor_fields[-1] != "last_actions":
+            raise ValueError("Expected the native hand training environment")
         actor = ppo_actor(args, ck, obs["policy"].shape[-1])
         limits = torch.stack([sim.hand_dof_lower_limits, sim.hand_dof_upper_limits])
-        q = torch.empty(ticks, lanes, 16, device=args.device)
+        q = torch.empty(ticks, lanes, args.n, device=args.device)
         actions = torch.empty_like(q)
         done = torch.empty(ticks, lanes, dtype=torch.bool, device=args.device)
         discrepancy = torch.zeros((), device=args.device)
@@ -38,7 +38,7 @@ def collect(root, split, seed, ticks, lanes):
             actions[t].copy_(command[:lanes])
             obs, _, end, timeout, _ = env.step(command)
             done[t].copy_((end | timeout)[:lanes])
-            diff = obs["policy"][:lanes, -16:] - actions[t]
+            diff = obs["policy"][:lanes, -args.n:] - actions[t]
             discrepancy = torch.maximum(discrepancy, diff.abs().max())
         if discrepancy.item() != 0 or not torch.isfinite(q).all() or not actions.abs().max() <= 1:
             raise ValueError("Invalid joint samples or action alignment")
@@ -57,11 +57,16 @@ if __name__ == "__main__":
     parser.add_argument("root", type=Path)
     parser.add_argument("split", choices=("train", "valid"))
     parser.add_argument("--shard", type=int, choices=range(10))
+    parser.add_argument("--hand", choices=("allegro", "sharpa", "wuji"), default="allegro")
+    parser.add_argument("--joints", type=Path)
     args = parser.parse_args()
+    order = json.loads(args.joints.read_text()) if args.joints else SOURCE
+    if len(order) != {"allegro": 16, "wuji": 20, "sharpa": 22}[args.hand]:
+        parser.error("Provide the corresponding --joints list")
     spec = {"train": (810, 512, 256), "valid": (910, 256, 128)}
     if args.shard is None:
-        collect(args.root, args.split, *spec[args.split])
+        collect(args.root, args.split, *spec[args.split], args.hand, order)
     elif args.split == "train":
-        collect(args.root, f"train-{args.shard}", 810 + args.shard, 1024, 1024)
+        collect(args.root, f"train-{args.shard}", 810 + args.shard, 1024, 1024, args.hand, order)
     else:
         parser.error("Only training data can be sharded")

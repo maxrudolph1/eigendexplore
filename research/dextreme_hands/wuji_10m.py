@@ -8,7 +8,8 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from allegro_to_wuji import Hand, TARGET
+from allegro_to_wuji import SOURCE, TARGET
+from cross_hand import Chains
 from wuji_pretrain import convert
 
 
@@ -33,7 +34,7 @@ def verify(path, protocol, seed, remaining):
 
 
 def build(args):
-    src, dst = Hand(args.allegro, True), Hand(args.wuji, False)
+    src, dst = Chains("allegro", args.allegro, SOURCE, 4), Chains("wuji", args.wuji, TARGET, 4)
     protocol = json.loads(args.validation.with_suffix(".json").read_text())["ppo_training"]
     def check_angle(path):
         if json.loads(path.with_suffix(".json").read_text()).get("angle_prior_mm_per_rad", 0.) != args.angle_penalty:

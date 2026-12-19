@@ -60,16 +60,63 @@ class Hand:
     def fk(self, q):
         pos, rot = np.zeros(3), np.eye(3)
         points, axes = [], []
-        for j in range(4):
+        for j in range(self.xyz.shape[1]):
             pos = pos + (rot @ self.xyz[:, j, :, None])[..., 0]
             rot = rot @ self.rot[:, j]
             axis = self.axes[:, j]
             points.append(np.broadcast_to(pos, (*q.shape[:2], 3)))
             axes.append(np.broadcast_to((rot @ axis[..., None])[..., 0], points[-1].shape))
             turns = Rotation.from_rotvec((axis * q[:, :, j, None]).reshape(-1, 3))
-            rot = rot @ turns.as_matrix().reshape(-1, 4, 3, 3)
+            rot = rot @ turns.as_matrix().reshape(-1, self.xyz.shape[0], 3, 3)
         points.append(pos + (rot @ self.tip[..., None])[..., 0])
         return np.stack(points, 2), np.stack(axes, 2)
+
+
+def fit(dst, target, initial, lo, hi, prior, penalty, angle_penalty, iterations, matched=1.):
+    """Fit each chain's two distal joint origins and tip, in millimeters."""
+    width = initial.shape[-1]
+    # A NaN prior indicates a new trajectory with no preceding pose.
+    if prior is None:
+        x, weight = initial.copy(), 0.
+    else:
+        reference = prior.reshape(initial.shape)
+        present = np.isfinite(reference).all(axis=-1, keepdims=True)
+        x = np.where(present, reference, initial)
+        weight = present * penalty ** 2
+    start = x.copy()
+    # Penalize distance to the reordered, limit-clipped source angles.
+    angle_weight = (angle_penalty ** 2) * matched
+    weights = np.array([0.5, 0.5, 1.0])[:, None]
+    mask = np.arange(width) < np.arange(width-2, width+1)[:, None]
+    best = np.full(initial.shape[:2], np.inf)
+    result = x.copy()
+    for _ in range(iterations):
+        p, axis = dst.fk(x)
+        delta = target - p[:, :, -3:]
+        residual = (delta * weights).reshape(*initial.shape[:2], 9, 1)
+        cost = (residual ** 2).sum((-2, -1))
+        cost += (weight * (x - start) ** 2).sum(-1)
+        cost += (angle_weight * (x - initial) ** 2).sum(-1)
+        result = np.where((cost < best)[..., None], x, result)
+        best = np.minimum(cost, best)
+        # Revolute joint Jacobian, zero for points upstream of each axis.
+        lever = p[:, :, -3:, None] - p[:, :, None, :width]
+        jac = np.cross(axis[:, :, None], lever) * mask[..., None]
+        jac = (jac.swapaxes(-1, -2) * weights[..., None]).reshape(*initial.shape[:2], 9, width)
+        jt = jac.swapaxes(-1, -2)
+        hessian = jt @ jac + (100 + angle_weight + np.asarray(weight))[..., None] * np.eye(width)
+        rhs = jt @ residual + (weight * (start - x))[..., None]
+        rhs += (angle_weight * (initial - x))[..., None]
+        # Re-solve over free joints when a proposed step exceeds the limits.
+        step = np.linalg.solve(hessian, rhs)[..., 0]
+        fixed = np.zeros_like(x, dtype=bool)
+        for _ in range(3):
+            fixed |= (x + step < lo) | (x + step > hi)
+            pinned = np.where(fixed, (x + step).clip(lo, hi) - x, 0)
+            system = np.where(fixed[..., :, None], np.eye(width), hessian)
+            step = np.linalg.solve(system, np.where(fixed, pinned, rhs[..., 0])[..., None])[..., 0]
+        x = (x + step.clip(-0.25, 0.25)).clip(lo, hi)
+    return result
 
 
 def solve(src, dst, angles, anchor, *, prior=None, penalty=0., angle_penalty=0., iterations=24):
@@ -89,47 +136,8 @@ def solve(src, dst, angles, anchor, *, prior=None, penalty=0., angle_penalty=0.,
     initial = q.copy()
     initial[:, 1:, :2] = q[:, 1:, 1::-1]
     initial = initial.clip(lo, hi)
-    # A NaN prior indicates a new trajectory with no preceding pose.
-    if prior is None:
-        x, weight = initial.copy(), 0.
-    else:
-        reference = prior[..., :16].reshape(initial.shape)
-        present = np.isfinite(reference).all(axis=-1, keepdims=True)
-        x = np.where(present, reference, initial)
-        weight = present * penalty ** 2
-    start = x.copy()
-    # Penalize distance to the reordered, limit-clipped source angles.
-    angle_weight = angle_penalty ** 2
-    weights = np.array([0.5, 0.5, 1.0])[:, None]
-    mask = np.arange(4) < np.arange(2, 5)[:, None]
-    best = np.full(q.shape[:2], np.inf)
-    result = x.copy()
-    for _ in range(iterations):
-        p, axis = dst.fk(x)
-        delta = target - p[:, :, 2:]
-        residual = (delta * weights).reshape(*q.shape[:2], 9, 1)
-        cost = (residual ** 2).sum((-2, -1))
-        cost += (weight * (x - start) ** 2).sum(-1)
-        cost += angle_weight * ((x - initial) ** 2).sum(-1)
-        result = np.where((cost < best)[..., None], x, result)
-        best = np.minimum(cost, best)
-        # Revolute joint Jacobian, zero for points upstream of each axis.
-        lever = p[:, :, 2:, None] - p[:, :, None, :4]
-        jac = np.cross(axis[:, :, None], lever) * mask[..., None]
-        jac = (jac.swapaxes(-1, -2) * weights[..., None]).reshape(*q.shape[:2], 9, 4)
-        jt = jac.swapaxes(-1, -2)
-        hessian = jt @ jac + (100 + angle_weight + np.asarray(weight)[..., None]) * np.eye(4)
-        rhs = jt @ residual + (weight * (start - x))[..., None]
-        rhs += angle_weight * (initial - x)[..., None]
-        # Re-solve over free joints when a proposed step exceeds the limits.
-        step = np.linalg.solve(hessian, rhs)[..., 0]
-        fixed = np.zeros_like(x, dtype=bool)
-        for _ in range(3):
-            fixed |= (x + step < lo) | (x + step > hi)
-            pinned = np.where(fixed, (x + step).clip(lo, hi) - x, 0)
-            system = np.where(fixed[..., :, None], np.eye(4), hessian)
-            step = np.linalg.solve(system, np.where(fixed, pinned, rhs[..., 0])[..., None])[..., 0]
-        x = (x + step.clip(-0.25, 0.25)).clip(lo, hi)
+    result = fit(dst, target, initial, lo, hi, None if prior is None else prior[..., :16],
+                 penalty, angle_penalty, iterations)
     out = np.zeros((len(q), 20))
     out[:, :16] = result.reshape(-1, 16)
     if not np.isfinite(out).all() or (out < dst.limits[0]).any() or (out > dst.limits[1]).any():

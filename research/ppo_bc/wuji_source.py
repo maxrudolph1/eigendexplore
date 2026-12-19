@@ -1,4 +1,4 @@
-"""Pretrain a four-step Wuji actor on complete retargeted lane histories."""
+"""Pretrain a four-step hand actor on complete retargeted lane histories."""
 import argparse
 import json
 from pathlib import Path
@@ -22,8 +22,12 @@ def prepare(data, device):
                 or meta["ppo_training"] != manifest["ppo_training"]):
             raise ValueError(path)
         shard = torch.load(path, map_location="cpu", mmap=True, weights_only=True)
-        if (not torch.equal(shard["action_mask"], torch.arange(20) < 16)
-                or not torch.equal(shard["input_mask"], (torch.arange(58) < 20) | (torch.arange(58) >= 38))
+        n = len(meta["joint_names"])
+        mask = torch.tensor(manifest["action_mask"]) if "action_mask" in manifest else torch.arange(20) < 16
+        fields = torch.arange(2*n + 18)
+        if (mask.shape != (n,) or not mask.any() or not torch.equal(shard["action_mask"], mask)
+                or shard["actions"].shape[-1] != n or shard["states"].shape[-1] != 2*n+18
+                or not torch.equal(shard["input_mask"], (fields < n) | (fields >= n+18))
                 or int(shard["valid"].sum()) != record["usable"]):
             raise ValueError(path)
         ticks, lanes = shard["valid"].shape
@@ -57,11 +61,15 @@ if __name__ == "__main__":
     streams, mask, (names, penalty, hz) = prepare(args.data, args.device)
     std, mean = torch.std_mean(streams.x[streams.labels], dim=0)
     std.clamp_min_(1e-4)
-    if streams.x[:, 20:38].count_nonzero():
+    n = len(names)
+    if streams.x[:, n:n+18].count_nonzero():
         raise ValueError("Missing task inputs must be zero")
-    policy = Policy(4, args.device, 20)
+    policy = Policy(4, args.device, n)
     cfg = dict(stage="pretrain", denoise=4, low=args.low, high=4, seed=101,
                steps=args.steps, batch=128, unroll=16, lr=3e-4, joint_names=names,
-               hz=hz, angle_prior_mm_per_rad=penalty, supervised_joints=16,
+               hz=hz, angle_prior_mm_per_rad=penalty, supervised_joints=int(mask.sum()),
                train_seeds=list(range(810, 820)))
+    manifest = json.loads((args.data / "manifest.json").read_text())
+    if "source" in manifest:
+        cfg.update(source_hand=manifest["source"], target_hand=manifest["target"], mapping=manifest["mapping"])
     fit(args, streams, policy, cfg, mean, std, mask)

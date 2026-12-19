@@ -8,22 +8,22 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from allegro_to_wuji import Hand, SOURCE, TARGET, solve
+from allegro_to_wuji import SOURCE, TARGET
+from cross_hand import Chains, Mapping
 
 
 def map_lanes(batch):
     src, dst, q, desired, done, angle_penalty = batch
-    state = np.empty((*done.shape, 20))
+    mapper = Mapping(src, dst)
+    state = np.empty((*done.shape, len(dst.names)))
     command = np.empty_like(state)
-    gap = np.empty((2, *done.shape, 6))
+    gap = np.empty((2, *done.shape, len(mapper.pairs[0])))
     for t in range(len(q)):
         # Only use past measurements for the state. Never condition it on a label.
         prior = None if t == 0 else np.where(done[t-1, :, None], np.nan, state[t-1])
-        state[t], _, errors = solve(src, dst, q[t], "palm", prior=prior, penalty=18., angle_penalty=angle_penalty, iterations=10)
-        gap[0, t] = errors[1]
+        state[t], gap[0, t] = mapper.solve(q[t], prior, 18., angle_penalty, 10)
         # Keep the target on the same IK branch as the measured hand.
-        command[t], _, errors = solve(src, dst, desired[t], "palm", prior=state[t], penalty=12., angle_penalty=angle_penalty, iterations=12)
-        gap[1, t] = errors[1]
+        command[t], gap[1, t] = mapper.solve(desired[t], state[t], 12., angle_penalty, 12)
     return state, command, gap
 
 
@@ -31,7 +31,7 @@ def convert(src, dst, path, checkpoint, workers=1, budget=None, angle_penalty=0.
     with np.load(path) as data:
         meta = json.loads(str(data["metadata"]))
         q, a, done, limits = (data[k] for k in ("q", "actions", "done", "limits"))
-        if data["joint_names"].tolist() != SOURCE:
+        if data["joint_names"].tolist() != src.names:
             raise ValueError("Unexpected source order")
     protocol = meta["ppo_training"]
     ck = torch.load(checkpoint, map_location="cpu", weights_only=False)
@@ -41,7 +41,7 @@ def convert(src, dst, path, checkpoint, workers=1, budget=None, angle_penalty=0.
             or protocol["action_ema"] != env["act_moving_average"] or protocol["zero_rnn_on_done"]):
         raise ValueError("Data do not match teacher training distribution")
     np.testing.assert_allclose(limits, src.limits, atol=1e-5)
-    if q.shape != a.shape or q.shape != (*done.shape, 16) or not np.isfinite(q).all() or not (np.abs(a) <= 1).all():
+    if q.shape != a.shape or q.shape != (*done.shape, len(src.names)) or not np.isfinite(q).all() or not (np.abs(a) <= 1).all():
         raise ValueError("Invalid joint trajectories")
     if budget is not None:
         valid = np.ones_like(done)
@@ -61,11 +61,12 @@ def convert(src, dst, path, checkpoint, workers=1, budget=None, angle_penalty=0.
             results = pool.map(map_lanes, [(src, dst, *chunk, angle_penalty) for chunk in chunks])
         state, command, gap = [np.concatenate(parts, axis=axis)
                                for parts, axis in zip(zip(*results), (1, 1, 2))]
+    n = len(dst.names)
     lo, hi = dst.limits
     actions = (2 * (command - lo) / (hi - lo) - 1).astype(np.float32)
-    states = np.zeros((*done.shape, 58), dtype=np.float32)
-    states[..., :20] = 2 * (state - lo) / (hi - lo) - 1
-    states[1:, :, -20:] = actions[:-1]
+    states = np.zeros((*done.shape, 2*n + 18), dtype=np.float32)
+    states[..., :n] = 2 * (state - lo) / (hi - lo) - 1
+    states[1:, :, -n:] = actions[:-1]
     valid = np.ones_like(done)
     valid[1:] = ~done[:-1]
     if budget is not None:
@@ -74,10 +75,11 @@ def convert(src, dst, path, checkpoint, workers=1, budget=None, angle_penalty=0.
             valid[-1, np.flatnonzero(valid[-1])[-extra:]] = False
         meta["unused_tail_labels"] = extra
     if not np.any(valid[1:]) or not (np.abs(actions) <= 1).all() or not (np.abs(states) <= 1).all():
-        raise ValueError("Invalid Wuji pairs")
+        raise ValueError("Invalid retargeted pairs")
     tensors = dict(states=states, actions=actions, done=done, valid=valid,
-                   action_mask=np.arange(20) < 16, input_mask=np.r_[np.ones(20), np.zeros(18), np.ones(20)].astype(bool))
-    meta.update(source_joint_names=SOURCE, joint_names=TARGET, anchor="palm",
+                   action_mask=dst.mask, input_mask=np.r_[np.ones(n), np.zeros(18), np.ones(n)].astype(bool))
+    meta.update(source_joint_names=src.names, joint_names=dst.names, source_hand=src.hand, target_hand=dst.hand,
+                action_mask=dst.mask.tolist(), anchor="palm",
                 state_fields=["normalized_measured_positions", "unused_18", "previous_normalized_command"],
                 angle_prior_mm_per_rad=angle_penalty, state_prior_mm_per_rad=18, command_prior_mm_per_rad=12, usable=int(valid.sum()),
                 state_gap_mae_mm=float(gap[0][valid].mean()), command_gap_mae_mm=float(gap[1][valid].mean()),
@@ -92,7 +94,7 @@ if __name__ == "__main__":
         parser.add_argument(name, type=Path)
     parser.add_argument("--angle-penalty", type=float, default=0.)
     args = parser.parse_args()
-    tensors, meta = convert(Hand(args.allegro, True), Hand(args.wuji, False), args.source, args.checkpoint, angle_penalty=args.angle_penalty)
+    tensors, meta = convert(Chains("allegro", args.allegro, SOURCE, 4), Chains("wuji", args.wuji, TARGET, 4), args.source, args.checkpoint, angle_penalty=args.angle_penalty)
     with args.output.open("xb") as stream:
         torch.save(tensors, stream)
     with args.output.with_suffix(".json").open("x") as stream:

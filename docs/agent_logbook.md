@@ -6,6 +6,7 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 
 ## Table of contents
 
+- [A067 — Run five new cross-hand transfer sweeps](#a067)
 - [A066 — Match scratch Wuji training to Ambient’s 40,000 updates](#a066)
 - [A065 — Verify all 100 Wuji transfer policies in full rollouts](#a065)
 - [A064 — Launch Wuji transfer across noise cutoffs and two mappings](#a064)
@@ -102,6 +103,20 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 - [DPPO-A003 — Add a standalone evaluation workflow](#dppo-a003)
 - [DPPO-A002 — Simplify pre-training data and support observation history](#dppo-a002)
 - [DPPO-A001 — Release the initial DPPO implementation](#dppo-a001)
+
+<a id="a067"></a>
+
+## A067 — 2026-12-19 01:03:36 -0600 — Run five new cross-hand transfer sweeps
+
+All 40 source checkpoints completed for the five additional directions, with scratch and transfer rollouts still in progress.
+
+Starting from main at `156fd9e`, the [queue](../research/ppo_bc/cross_study.py) extends [A065](#a065) and [A066](#a066) to Sharpa → Allegro, Sharpa → Wuji, Wuji → Allegro, Wuji → Sharpa and Allegro → Sharpa. The [mapper](../research/dextreme_hands/cross_hand.py) fits fingertips with continuity, optionally adding a shared joint-angle penalty. Array 156220 produced ten datasets of 10M usable pairs each. The first 512 original Allegro → Wuji rows agreed to within 1.2e-7 for both mappings.
+
+With four DDPM steps numbered 0 through 3 from clean to noisy, pretrain on steps p through 3 and fine-tune on 0 through f−1. Use p=0 with f=1,2,3,4 and each p=1,2,3 with f=p or 4. Each stage has 20k updates at seed 101. The five target budgets are 25k, 50k, 100k, 500k and 1M. Compare against Gaussian and diffusion scratch at 20k and 40k updates, plus 5M and 10M at 20k only. Reuse all 24 Wuji controls. Score completed poses over 1,024 episodes per seed for 303, 404 and 505. The teachers scored 69,493 for Allegro, 98,773 for Wuji and only 5 for Sharpa. The Sharpa floor and single training seed limit interpretation.
+
+At 01:03 CST, 31 of 48 new scratch tasks passed. Precreating shared directories resolved a failed Allegro 50k Gaussian 40k run on retry. Array 156248 and workers on 152788, 152789 and 154266 share claims. From the study root in the local notes, run `source ./env.sh`, `python3 monitor.py 0 588` and inspect `audit-loop.log`. Checkpoints live under `<source>-<target>/<mapping>/pre-<p>/` and `p<p>-f<f>/<samples>/lstm-d4/` within the same mapping directory. Next check worker failures and review the 500 transfer rows and 50 quarter splits after `python3 code/research/ppo_bc/cross_report.py audited --final` passes.
+
+**2026-12-19 12:04:38 -0600 update.** The [interim report](experiments/cross-hand/README.md) includes 233/500 transfers, all 40 new scratch comparisons through 1M and 24 prior Wuji controls. Per-host extension caches resolved two incompatible simulator builds and both retries passed. All 900 seed records sum to the 300 reported totals including teachers. Both low-noise quarter fine-tuning conditions beat both matched controls at 50k and 100k for all six comparisons targeting Allegro and Wuji. Continue monitoring the remaining schedules and eight large scratch runs, then run the final audit.
 
 <a id="a066"></a>
 

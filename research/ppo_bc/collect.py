@@ -101,7 +101,7 @@ if __name__ == "__main__":
     parser.add_argument("split", choices=["train", "valid"])
     parser.add_argument("seed", type=int)
     parser.add_argument("ticks", type=int)
-    parser.add_argument("--hand", choices=["allegro", "wuji"])
+    parser.add_argument("--hand", choices=["allegro", "wuji", "sharpa"])
     parser.add_argument("--joints", type=Path)
     args = parser.parse_args()
     args.checkpoint = args.checkpoint.resolve(strict=True)
@@ -109,7 +109,7 @@ if __name__ == "__main__":
     if args.output.exists() or args.ticks < 1:
         parser.error("Use a fresh output and positive tick count")
     args.device, args.num_envs = "cuda:0", 1024
-    args.n = 20 if args.hand == "wuji" else 16
+    args.n = {"wuji": 20, "sharpa": 22}.get(args.hand, 16)
     if args.hand:
         if not args.joints:
             parser.error("--hand requires --joints and the matching host working directory")
