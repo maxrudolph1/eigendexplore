@@ -6,6 +6,7 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 
 ## Table of contents
 
+- [A072 — Publish the DPPO handoff and experiment records](#a072)
 - [A071 — Record BC controls, cross-hand transfer and interim DPPO](#a071)
 - [A070 — Restore W&B tracking for recurrent DPPO](#a070)
 - [A069 — Launch recurrent DPPO from cross-hand policies](#a069)
@@ -107,6 +108,14 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 - [DPPO-A003 — Add a standalone evaluation workflow](#dppo-a003)
 - [DPPO-A002 — Simplify pre-training data and support observation history](#dppo-a002)
 - [DPPO-A001 — Release the initial DPPO implementation](#dppo-a001)
+
+<a id="a072"></a>
+
+## A072 — 2026-12-20 13:12:00 -0600 — Publish the DPPO handoff and experiment records
+
+Pushed [E017–E019](experiment_logbook.md#e019), DPPO code and the seven-policy snapshot to main at `ec3747c`, then wrote the [next-agent handoff](experiments/cross-rl/HANDOFF.md).
+
+At 13:11 CST, array 157665 had two active tasks and 36 pending. Tasks 5 and 6 reached updates 4,500 and 5,060. Seven complete evaluations remain in the report. The interactive reporting allocation had under four hours left. Next verify the refresh loop and live publishers, check native W&B logging on dispatch, and follow the handoff for the final audit. No new jobs were submitted. The existing submodule mismatch and unrelated audit and retargeting drafts remain local.
 
 <a id="a071"></a>
 
