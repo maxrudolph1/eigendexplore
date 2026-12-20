@@ -6,6 +6,7 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 
 ## Table of contents
 
+- [A068 — Finish all five cross-hand sweeps and audit rollouts](#a068)
 - [A067 — Run five new cross-hand transfer sweeps](#a067)
 - [A066 — Match scratch Wuji training to Ambient’s 40,000 updates](#a066)
 - [A065 — Verify all 100 Wuji transfer policies in full rollouts](#a065)
@@ -103,6 +104,18 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 - [DPPO-A003 — Add a standalone evaluation workflow](#dppo-a003)
 - [DPPO-A002 — Simplify pre-training data and support observation history](#dppo-a002)
 - [DPPO-A001 — Release the initial DPPO implementation](#dppo-a001)
+
+<a id="a068"></a>
+
+## A068 — 2026-12-19 18:42:33 -0600 — Finish all five cross-hand sweeps and audit rollouts
+
+All 500 transfers passed the rollout audit, with gains over both 40k scratch controls in all six quarter-split comparisons targeting Allegro or Wuji at each of 50k and 100k samples.
+
+The [final report](experiments/cross-hand/README.md) completes [A067](#a067) on main after interim commit `56a6c6b`. Full-range pretraining followed by the same low-noise fine-tuning also won all twelve comparisons. Neither quarter-split mapping beat the stronger scratch model at 500k or 1M in these directions. Sharpa-target scores remained near zero.
+
+The [batch worker](../research/ppo_bc/cross_worker.slurm) now requests 10 GB and 90 minutes instead of 16 GB and 135 minutes. Short array 157017 ran 24 Sharpa-target transfers with `--time=00:20:00 --array=0-23%4` and `--sharpa-transfer`. All passed. After it finished, array 156248 increased from 12 to 16 concurrent jobs. Training and evaluation settings stayed fixed.
+
+From the run root in the local notes, `source ./env.sh` and `python3 code/research/ppo_bc/cross_report.py audited --final` reproduce the audit. All 588 tasks completed (40 source checkpoints, 48 new scratch and 500 transfers). With 24 reused Wuji controls and three teachers, all 1,725 seed records matched 575 totals and all 2,000 paired differences checked out. No study tasks remain.
 
 <a id="a067"></a>
 

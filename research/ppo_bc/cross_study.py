@@ -162,12 +162,17 @@ def claim(task):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--once", action="store_true")
-    parser.add_argument("--task")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--task")
+    selection.add_argument("--sharpa-transfer", action="store_true",
+                           help="Only claim short Sharpa-target transfer runs")
     args = parser.parse_args()
     os.chdir(os.environ["OUT"])
     Path("work").mkdir(exist_ok=True)
     queue = [t for t in tasks() if not args.task or t.tag == args.task]
     assert len({t.tag for t in queue}) == len(queue) == (1 if args.task else 588)
+    if args.sharpa_transfer:
+        queue = [t for t in queue if t.method == "transfer" and t.target == "sharpa"]
     while queue:
         queue = [t for t in queue if not (t.base / "complete").exists()]
         if not queue:
