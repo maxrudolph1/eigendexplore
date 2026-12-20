@@ -192,3 +192,7 @@ if __name__ == "__main__":
         result = evaluate(args, torch, factory)
     print(result)
     args.output.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
+    if (os.getenv("CROSS_WANDB_GROUP") and args.student and args.full
+            and args.output.name == "full-505.json" and args.seed == 505):
+        from cross_rl_track import publish
+        publish(args.output.parent)

@@ -6,6 +6,9 @@ The former DPPO entries E001 and E002 correspond to [E003](#e003) and [E004](#e0
 
 ## Table of contents
 
+- [E019 — Fine-tune retargeted diffusion policies with recurrent DPPO](#e019)
+- [E018 — Test diffusion BC transfer in five additional hand directions](#e018)
+- [E017 — Match Wuji scratch BC to 40k total transfer updates](#e017)
 - [E016 — Transfer Allegro demonstrations to Wuji across denoising cutoffs](#e016)
 - [E015 — Retarget Allegro joint configurations and commands to Wuji](#e015)
 - [E014 — Compare Wuji diffusion and Gaussian BC across seven data budgets](#e014)
@@ -22,6 +25,52 @@ The former DPPO entries E001 and E002 correspond to [E003](#e003) and [E004](#e0
 - [E003 — DeXtreme scratch DPPO at four execution horizons](#e003)
 - [E002 — DeXtreme cube reorientation at one billion steps per condition](#e002)
 - [E001 — EgoStand 6 Hz diffusion pretraining for Allegro](#e001)
+
+<a id="e019"></a>
+
+## E019 — 2026-12-20 12:32:30 -0600 — Fine-tune retargeted diffusion policies with recurrent DPPO
+
+In the first seven of 45 evaluations, all three policies with matching pre-RL scores completed fewer poses after DPPO.
+
+![Before and after DPPO, Allegro BC fell from 2,921 to 1,163 poses, Wuji BC from 5,141 to 1,443 and adapted Allegro to Wuji from 6,486 to 1,017](experiments/cross-rl/paired.png)
+
+**Interim snapshot, December 20 at 12:32 CST.** Two runs were training and 36 queued. The adapted Allegro → Wuji policy beat random initialization (1,017 vs 3) but trailed target-only 20k BC followed by the same RL budget (1,443). Both used 100k Wuji examples. The adapted policy started higher and finished lower. This comparison cannot establish why performance declined.
+
+Only one of 24 direct-transfer conditions has finished. Full-range Wuji → Allegro with joint matching scored one pose versus four from random initialization. Random Sharpa scored two. **The evidence is insufficient to judge direct transfer without native demonstrations.** Only one training seed is planned.
+
+Across all six directions and both [mappings](#e018), initialize directly from 10M retargeted labels using either all four noise steps or the three noisiest. A third arm uses the latter followed by BC on the cleanest step with 100k target examples. Each hand shares random and 20k/40k target-only diffusion BC controls. All arms receive 64 random-action calibration ticks. Direct models use these observations for the 18 missing task channels. No native expert actions enter the direct arms.
+
+The [trainer](../research/ppo_bc/cross_rl.py) updates all four denoising transitions with a new privileged critic, two epochs per update, seed 101 and 6,144 updates × 16 ticks × 1,024 lanes (100,663,296 RL steps). Evaluation uses the frozen teacher distribution and three full post-startup rollouts per lane, one per seed 303, 404 and 505. Scores count completed poses, including multiple poses within an episode.
+
+See [seven scored policies and per-seed totals](experiments/cross-rl/rollouts.csv), [paired plot script](experiments/cross-rl/plot.py), [W&B](https://wandb.ai/maxrudolph/dppo/groups/cross-rl-20261219) and [launch and checkpoint notes](agent_logbook.md#a069). From a fresh configured study root, run `sbatch code/research/ppo_bc/cross_rl.slurm` for the complete array. Use `python3 code/research/ppo_bc/cross_rl_report.py .` for interim results and add `--final` after all 45 finish. The committed BC inputs are [E016](#e016) and [E018](#e018).
+
+<a id="e018"></a>
+
+## E018 — 2026-12-20 12:32:12 -0600 — Test diffusion BC transfer in five additional hand directions
+
+At 50k and 100k target samples the quarter split beat both 40k scratch controls for both mappings in every new direction targeting Allegro or Wuji.
+
+![Both transfer mappings and matched scratch controls at five target budgets for Wuji to Allegro, Sharpa to Allegro, Sharpa to Wuji and both transfers to Sharpa](experiments/cross-hand/quarter.png)
+
+**December 20 backfill** from the December 19 [final audit](agent_logbook.md#a068) and commit `154c9c7`. At 500k and 1M the stronger scratch control won all six comparisons at each budget. The 200 transfers targeting Sharpa scored 0–10 poses each and its teacher scored five. This floor limits inference about transfer to Sharpa.
+
+For each direction fit fingertips with continuity, with or without the 12 mm/rad shared joint-angle penalty. Pretrain on 10M pairs for 20k updates and fine-tune on 25k, 50k, 100k, 500k or 1M target examples for 20k updates. Full-range pretraining has four fine-tuning ranges ending at 0.25, 0.5, 0.75 or 1. Each restricted pretraining range starts at 0.25, 0.5 or 0.75 and ends at 1, followed by either the complementary low range or all steps. Evaluate all four steps for each of 500 policies, with 3,072 full episodes per policy and the [E017](#e017) seeds.
+
+Full-range pretraining followed by fine-tuning on the cleanest step also won all twelve 50k and 100k comparisons against scratch. Restricting pretraining won only seven of twelve head-to-head comparisons against that control. Shared baselines and a single training seed limit generalization.
+
+See [all schedules and reproduction](experiments/cross-hand/README.md), [scores](experiments/cross-hand/comparison.csv), [per-seed rollouts](experiments/cross-hand/per-seed.csv), [mapping errors](experiments/cross-hand/mappings.csv) and [checkpoint layout](agent_logbook.md#a067). Rebuild the audit from the configured study root with `python3 code/research/ppo_bc/cross_report.py "$REPORT" --final`.
+
+<a id="e017"></a>
+
+## E017 — 2026-12-20 12:32:03 -0600 — Match Wuji scratch BC to 40k total transfer updates
+
+Both Allegro → Wuji quarter-split mappings beat both 40k scratch policies at 50k and 100k target examples, and neither beat the stronger scratch policy at 25k, 500k or 1M.
+
+![Wuji pose counts for 20k and 40k scratch diffusion and Gaussian policies compared with both quarter-split mappings](experiments/wuji-scratch40/rollouts.png)
+
+**December 20 backfill** from the December 18 [training record and reproduction commands](agent_logbook.md#a066) and commit `156fd9e`. The [E016](#e016) joint-matched policy scored 6,486 poses at 100k examples, versus 4,252 for 40k diffusion and 5,344 for 40k Gaussian. Extending scratch training lowered eight of ten scores. At 50k the original 20k Gaussian still beat both transfer policies.
+
+The ten new controls use the [E014](#e014) data and one cosine decay over 40k target updates. Transfer uses 20k source updates at noise 0.25–1 and 20k target updates at 0–0.25. Update counts and nominal batch size match. GPU time, optimizer restarts and target exposure differ. Training seed 101 and evaluation seeds 303, 404 and 505 give 3,072 full episodes per policy. See [scores and training times](experiments/wuji-scratch40/comparison.csv) and [per-seed scores](experiments/wuji-scratch40/per-seed.csv).
 
 <a id="e016"></a>
 

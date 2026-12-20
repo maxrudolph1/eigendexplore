@@ -6,6 +6,9 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 
 ## Table of contents
 
+- [A071 — Record BC controls, cross-hand transfer and interim DPPO](#a071)
+- [A070 — Restore W&B tracking for recurrent DPPO](#a070)
+- [A069 — Launch recurrent DPPO from cross-hand policies](#a069)
 - [A068 — Finish all five cross-hand sweeps and audit rollouts](#a068)
 - [A067 — Run five new cross-hand transfer sweeps](#a067)
 - [A066 — Match scratch Wuji training to Ambient’s 40,000 updates](#a066)
@@ -104,6 +107,36 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 - [DPPO-A003 — Add a standalone evaluation workflow](#dppo-a003)
 - [DPPO-A002 — Simplify pre-training data and support observation history](#dppo-a002)
 - [DPPO-A001 — Release the initial DPPO implementation](#dppo-a001)
+
+<a id="a071"></a>
+
+## A071 — 2026-12-20 12:32:31 -0600 — Record BC controls, cross-hand transfer and interim DPPO
+
+Added [E017](experiment_logbook.md#e017), [E018](experiment_logbook.md#e018) and [E019](experiment_logbook.md#e019) on main at `154c9c7` from the saved BC comparisons and seven complete DPPO evaluations.
+
+The [paired plot](experiments/cross-rl/paired.png) compares the same three BC initializations before and after RL. All declined. Two tasks on 157665 were running and 36 pending. The snapshot and log changes are uncommitted. Next follow [A070](#a070) for live tracking, then refresh the snapshot and append a dated E019 update after the final audit.
+
+<a id="a070"></a>
+
+## A070 — 2026-12-20 12:29:11 -0600 — Restore W&B tracking for recurrent DPPO
+
+All seven completed [A069](#a069) runs and both active runs are now visible in the [cross-rl-20261219 group](https://wandb.ai/maxrudolph/dppo/groups/cross-rl-20261219).
+
+On main at `154c9c7`, the uncommitted [publisher](../research/ppo_bc/cross_rl_track.py) replays saved metrics with stable run IDs. The W&B API confirmed 311 training rows per finished run and matching three-seed pose totals. Live tasks 6 and 5 on array 157665 advanced remotely to updates 3180 and 2860. The 36 pending jobs retain queue position and source the updated environment. The [trainer](../research/ppo_bc/cross_rl.py) now logs directly when CROSS_WANDB_GROUP is set, and the [scorer](../research/dextreme_hands/score.py) resumes the same ID for evaluation after seed 505. Tested the SDK offline in the simulator environment with 311 rows and one evaluation. Training budgets and checkpoints are unchanged.
+
+Next verify the first queued job online after dispatch. From the study root with its environment loaded, use `"$DEX_ENV/bin/python" code/research/ppo_bc/cross_rl_track.py runs/NAME` to replay a missing history only after confirming there is no active writer. The final rollout audit from A069 remains pending.
+
+<a id="a069"></a>
+
+## A069 — 2026-12-19 23:01:27 -0600 — Launch recurrent DPPO from cross-hand policies
+
+Three production runs reached the first DPPO updates and 42 more entered Slurm for a six-direction test of retargeted pretraining.
+
+The uncommitted [trainer](../research/ppo_bc/cross_rl.py) on main at `154c9c7` uses the [A068](#a068) actors and original [Allegro → Wuji](experiment_logbook.md#e016) models with DPPO at `fb6c91f`. For each direction and both mappings, compare direct initialization from 10M labels at full noise range or indices 1–3, and initialization after indices 1–3 plus 100k native samples at index 0. Random and 100k native-only BC for 20k or 40k updates are shared by target. Each of 45 runs uses seed 101, 6,144 updates of 16 ticks × 1,024 lanes (100,663,296 RL steps), two epochs, a fresh privileged critic, and all four DPPO transitions. All arms also receive 64 random-action calibration ticks. Direct transfer fills missing task-channel statistics from these observations. No target expert actions enter direct pretraining or RL. The simulator uses frozen final teacher ADR ranges and EMA. One training seed and the weak Sharpa teacher limit inference.
+
+All three GPU pilots passed initial likelihood replay and gradient checks. A pilot checkpoint completed 1,024 post-startup episodes without censoring. The 42 input configurations matched their intended arms. The [launch script](../research/ppo_bc/cross_rl.slurm) uses a fresh study root and local environment notes. Array 157665 used `sbatch --array=0-1,3-8,10-18,20-44%13 code/research/ppo_bc/cross_rl.slurm`. Tasks 9, 19 and 2 run on existing allocations 152788, 152789 and 154266 respectively. Each job evaluates the final policy on 1,024 full episodes for each of 303, 404 and 505. No production rollout results yet.
+
+Next inspect `squeue -j157665`, worker logs and `runs/*/metrics.jsonl`. Check for 45 complete markers and run `python3 code/research/ppo_bc/cross_rl_report.py . --final` from the study root. The [report](../research/ppo_bc/cross_rl_report.py) checks seed counts and returns paired differences in completed poses. No design decision is pending.
 
 <a id="a068"></a>
 
