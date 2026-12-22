@@ -6,6 +6,7 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 
 ## Table of contents
 
+- [A073 — Compare diffusion BC across six hand directions](#a073)
 - [A072 — Publish the DPPO handoff and experiment records](#a072)
 - [A071 — Record BC controls, cross-hand transfer and interim DPPO](#a071)
 - [A070 — Restore W&B tracking for recurrent DPPO](#a070)
@@ -108,6 +109,14 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 - [DPPO-A003 — Add a standalone evaluation workflow](#dppo-a003)
 - [DPPO-A002 — Simplify pre-training data and support observation history](#dppo-a002)
 - [DPPO-A001 — Release the initial DPPO implementation](#dppo-a001)
+
+<a id="a073"></a>
+
+## A073 — 2026-12-22 10:58:00 -0600 — Compare diffusion BC across six hand directions
+
+Recorded [E020](experiment_logbook.md#e020) by combining [E016–E018](experiment_logbook.md#e016) in a [pre-RL diffusion BC report](experiments/cross-hand/diffusion-bc.md) covering 600 transfers and shared target controls.
+
+Ran `python3 docs/experiments/cross-hand/compare_bc.py` to verify three seed totals per policy and rebuild the figure and CSV. All eight quarter-split comparisons into Allegro or Wuji beat all four controls at 100k target examples. Sharpa target scores remain near zero. One training seed limits inference. Report complete. No jobs launched or resumed.
 
 <a id="a072"></a>
 

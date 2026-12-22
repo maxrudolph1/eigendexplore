@@ -6,6 +6,7 @@ The former DPPO entries E001 and E002 correspond to [E003](#e003) and [E004](#e0
 
 ## Table of contents
 
+- [E020 — Compare diffusion BC across six hand directions](#e020)
 - [E019 — Fine-tune retargeted diffusion policies with recurrent DPPO](#e019)
 - [E018 — Test diffusion BC transfer in five additional hand directions](#e018)
 - [E017 — Match Wuji scratch BC to 40k total transfer updates](#e017)
@@ -25,6 +26,20 @@ The former DPPO entries E001 and E002 correspond to [E003](#e003) and [E004](#e0
 - [E003 — DeXtreme scratch DPPO at four execution horizons](#e003)
 - [E002 — DeXtreme cube reorientation at one billion steps per condition](#e002)
 - [E001 — EgoStand 6 Hz diffusion pretraining for Allegro](#e001)
+
+<a id="e020"></a>
+
+## E020 — 2026-12-22 11:03:32 -0600 — Compare diffusion BC across six hand directions
+
+At 100k target examples, both quarter-split mappings beat all four target-only controls in every transfer into Allegro or Wuji, with Sharpa the strongest source for both hands.
+
+![Joint-matched transfer gains over 40k target-only diffusion BC across five data budgets](experiments/cross-hand/bc-gains.png)
+
+Joint matching with the quarter split gained 53–127% at 100k and lost in all four directions at 500k and 1M. Transfers into Sharpa scored 0–10 poses and its teacher scored five, limiting interpretation.
+
+This December 22 analysis combines [E016](#e016), [E017](#e017) and [E018](#e018) without new training. Each transfer used 20k updates on 10M retargeted pairs followed by 20k native updates. The quarter split used the three noisiest steps then the cleanest. Target-only diffusion and Gaussian controls used 20k or 40k updates. Each score sums poses across 3,072 episodes (seeds 303, 404 and 505). Shared controls, one training seed (101) and no cleanest-step-only scratch control limit causal claims.
+
+See the [report](experiments/cross-hand/diffusion-bc.md), [600 comparisons](experiments/cross-hand/six-directions.csv) and [verification notes](agent_logbook.md#a073). Run `MPLBACKEND=Agg python3 docs/experiments/cross-hand/compare_bc.py` from the repository root to verify the per-seed totals and rebuild the chart and table.
 
 <a id="e019"></a>
 
