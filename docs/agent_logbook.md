@@ -6,6 +6,7 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 
 ## Table of contents
 
+- [A074 — Plan posture and movement priors for PPO exploration](#a074)
 - [A073 — Compare diffusion BC across six hand directions](#a073)
 - [A072 — Publish the DPPO handoff and experiment records](#a072)
 - [A071 — Record BC controls, cross-hand transfer and interim DPPO](#a071)
@@ -109,6 +110,14 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 - [DPPO-A003 — Add a standalone evaluation workflow](#dppo-a003)
 - [DPPO-A002 — Simplify pre-training data and support observation history](#dppo-a002)
 - [DPPO-A001 — Release the initial DPPO implementation](#dppo-a001)
+
+<a id="a074"></a>
+
+## A074 — 2026-12-22 23:06:11 -0600 — Plan posture and movement priors for PPO exploration
+
+Added the [Allegro PPO exploration protocol](human-priors-for-ppo-exploration.md) to compare posture and displacement priors using matched PCA bases and the frozen [E001](experiment_logbook.md#e001) denoiser.
+
+The design separates early stopping at inference from high-noise pretraining, motivated by [E020](experiment_logbook.md#e020). Verified the document links and checked covariance centering, trace normalization and zero-displacement handling on synthetic inputs. No training jobs were launched. Next verify the pose-only checkpoint and fit both bases on the same EgoStand windows.
 
 <a id="a073"></a>
 
