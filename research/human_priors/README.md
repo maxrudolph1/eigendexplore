@@ -19,15 +19,9 @@ mkdir -p "${STUDY:?set STUDY first}"
 export PYTHONPATH="$PWD:$PWD/research/dppo${PYTHONPATH:+:$PYTHONPATH}"
 ```
 
-To reuse the December 22 priors, transfer **paired.npz**, **ema.pt** and
-**validation.json** together from the original study root into STUDY through
-private storage. The retrained U-Net selected update 88,000. Keep fit.json
-for provenance. The four files total about 27.6 MB. With a private copy of
-the study archive, extract it using `tar -xzf "$PRIOR_ARCHIVE" -C "$STUDY"`.
-Fresh PPO runs do not need optimizer states, PPO checkpoints or raw recordings.
-Skip the fitting section below. Regenerate the launch plans
-on the destination because the saved commands embed local paths. Git contains
-the research code only.
+For the December 22 priors, use the [pinned Hugging Face download](HANDOFF.md)
+and continue at [Training](#training). The four files total about 27.6 MB.
+Regenerate the launch plans locally because they embed server paths.
 
 ## Inputs and preflight
 

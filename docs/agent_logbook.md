@@ -6,6 +6,7 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 
 ## Table of contents
 
+- [A079 — Publish the frozen Allegro priors privately](#a079)
 - [A078 — Prepare the human priors for another server](#a078)
 - [A077 — Publish human-prior training histories to W&B](#a077)
 - [A076 — Start the Allegro human exploration study](#a076)
@@ -114,6 +115,14 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 - [DPPO-A003 — Add a standalone evaluation workflow](#dppo-a003)
 - [DPPO-A002 — Simplify pre-training data and support observation history](#dppo-a002)
 - [DPPO-A001 — Release the initial DPPO implementation](#dppo-a001)
+
+<a id="a079"></a>
+
+## A079 — 2026-12-23 11:49:38 -0600 — Publish the frozen Allegro priors privately
+
+Published the [A078](#a078) inputs to a private Hugging Face model repository and pinned the verified revision in the [server handoff](../research/human_priors/HANDOFF.md).
+
+Downloaded all four files with the handoff command into an empty directory and compared each byte-for-byte with the local original. The host CPU history check passed using the downloaded EMA. The bundle supports fresh PPO runs. It excludes training data, optimizer states and PPO checkpoints. Verify the destination simulator separately before training.
 
 <a id="a078"></a>
 
