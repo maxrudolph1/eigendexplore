@@ -6,7 +6,11 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 
 ## Table of contents
 
+- [A078 — Prepare the human priors for another server](#a078)
+- [A077 — Publish human-prior training histories to W&B](#a077)
+- [A076 — Start the Allegro human exploration study](#a076)
 - [A074 — Plan posture and movement priors for PPO exploration](#a074)
+- [A075 — Madlad idea — Train only the final denoising step with PPO](#a075)
 - [A073 — Compare diffusion BC across six hand directions](#a073)
 - [A072 — Publish the DPPO handoff and experiment records](#a072)
 - [A071 — Record BC controls, cross-hand transfer and interim DPPO](#a071)
@@ -111,6 +115,40 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 - [DPPO-A002 — Simplify pre-training data and support observation history](#dppo-a002)
 - [DPPO-A001 — Release the initial DPPO implementation](#dppo-a001)
 
+<a id="a078"></a>
+
+## A078 — 2026-12-23 11:31:23 -0600 — Prepare the human priors for another server
+
+Packaged the selected update-88,000 replica EMA, paired bases and fit and validation reports privately for fresh PPO runs following the [transfer guide](../research/human_priors/README.md).
+
+The [A076](#a076) replica completed 100k updates. The launch scripts now prepare shared parents, preserve exclusive per-run creation and resolve input paths before changing directories. The [publisher](#a077) skips absent pretraining history on a new server. The pinned DPPO revision and the local checkout have identical model sources.
+
+Verified the archive against the original files, ran the Gaussian and history checks with the selected EMA, checked shell syntax and built all six seed-102 commands with simulator execution mocked. The destination server still needs its own pinned installation, regenerated plans and smoke tests. No new training was launched for this handoff.
+
+<a id="a077"></a>
+
+## A077 — 2026-12-23 11:17:41 -0600 — Publish human-prior training histories to W&B
+
+Backfilled [the human-prior study](#a076) and started live publication to [Weights & Biases](https://wandb.ai/maxrudolph/human-priors) without restarting PPO.
+
+The host had tracking disabled. The [publisher](../research/human_priors/publish.py) joins performance and PPO diagnostics by update, polls every 30 seconds and discovers newly dispatched arms. Run `python -m research.human_priors.publish` with STUDY, WANDB_ENTITY and WANDB_PROJECT set in an authenticated W&B 0.22.3 environment. A file lock protects the active writer. The intended scope is one retrained U-Net, six smoke tests, six pilots and 30 core runs. Diagnostic retries and model files are excluded.
+
+The first remote audit matched 3,702 rows across 23 runs, including all 724 completed-run rows. Live histories can lag the local files. Recheck the remaining 20 core runs as they start, including the seed-102 P retry. These curves report training metrics. Full-episode evaluation remains outstanding.
+
+<a id="a076"></a>
+
+## A076 — 2026-12-22 23:22:01 -0600 — Start the Allegro human exploration study
+
+Launched a pose-only replica and queued conditional PPO training for the [six-arm study](human-priors-for-ppo-exploration.md) after numerical and simulator checks.
+
+The [research adapter and commands](../research/human_priors/README.md) use the 408 original recording IDs from a larger retargeting archive. The seed-42 split recovered 347/61 recordings and 511,474/66,710 pose-only windows. The original [E001](experiment_logbook.md#e001) 82k EMA was unavailable locally. The user authorized retraining. Select the best validation EMA over 100k updates and record its actual step. Window counts do not establish identical retargeted angles.
+
+Rank-four P/T retained 66.44%/61.23% of variance and scored 2.049/2.330 on held-out displacement alignment (IID 1, shuffled T 2.049, zero exclusions). Shuffling preserved posture covariance. True and shuffled T had mean squared subspace overlap 0.738. These are offline diagnostics.
+
+The first IID check exposed different observation and target limits. Convert through radians. A provisional DT and the packaged EigenDExplore each ran two updates on 3,072 lanes. Initial actor tensors matched exactly. TF32 gave a 0.00325 EigenDExplore ratio error. Full float32 matrix multiplication reduced it to 0.00000763. The CPU Gaussian checks passed within 0.000002. The two debug runs shared the replica GPU and do not count toward the sweep.
+
+At 23:24 CST the standalone P run completed two updates with ratio error 0.00000382. The [history check](../research/human_priors/check_history.py) passed with a provisional EMA, including staggered resets, five-tick cadence and common forecast draws. Replica training reached 13k updates. Validation, six smoke tests, a separate 2k seed-101 pilot and 30 fresh 10k runs are dependency-gated. Check each stage and its logs before retrying. Full-episode evaluation, paired analysis, compute comparison and follow-ups remain outstanding. No PPO performance conclusion yet.
+
 <a id="a074"></a>
 
 ## A074 — 2026-12-22 23:06:11 -0600 — Plan posture and movement priors for PPO exploration
@@ -118,6 +156,18 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 Added the [Allegro PPO exploration protocol](human-priors-for-ppo-exploration.md) to compare posture and displacement priors using matched PCA bases and the frozen [E001](experiment_logbook.md#e001) denoiser.
 
 The design separates early stopping at inference from high-noise pretraining, motivated by [E020](experiment_logbook.md#e020). Verified the document links and checked covariance centering, trace normalization and zero-displacement handling on synthetic inputs. No training jobs were launched. Next verify the pose-only checkpoint and fit both bases on the same EgoStand windows.
+
+<a id="a075"></a>
+
+## A075 — 2026-12-22 16:26:27 -0600 — Madlad idea — Train only the final denoising step with PPO
+
+Pretrain a diffusion policy with behavior cloning through the penultimate denoising step, then use PPO to learn the final step conditioned on the almost-denoised action.
+
+In the four-step setup from [E020](experiment_logbook.md#e020), train steps 3, 2 and 1 with BC. One implementation would freeze those steps and give a separate stochastic PPO actor the observation and the resulting action proposal. The actor produces the action sent to the environment. Store the proposal with each rollout transition so PPO evaluates the old and new action probabilities against the same input.
+
+The hypothesis is that PPO can learn the final correction while preserving the behavior learned from demonstrations. A useful first comparison would start from the same BC checkpoint and compare final-step PPO with updating all four steps as in [E019](experiment_logbook.md#e019), holding environment steps and evaluation seeds fixed. Should the actor predict the action directly or a residual around the proposal?
+
+**Proposed only.** No training or evaluation was run.
 
 <a id="a073"></a>
 
