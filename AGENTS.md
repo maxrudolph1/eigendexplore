@@ -16,6 +16,8 @@ When handing off ongoing research, include completed checks, outstanding decisio
 
 ## Research documentation
 
+Report cube reorientation performance only as **mean poses per episode** in replies, tables, plots and logbooks. Count each completed episode once, including episodes with zero poses. When pooling batches, weight their means by completed episode count. If no episodes finished, report the metric as unavailable. Label training and evaluation separately. Use `goals_per_episode` from the logs. Never present total poses reached as a performance score.
+
 The top-level `docs/` directory is the shared source for EigenDExplore and `research/dppo` research records and the [dexterous DPPO guide](docs/dexterous-dppo.md). Use the next top-level ID for new entries in either project. Preserve the imported `DPPO-A` anchors as historical references. Do not maintain separate logbooks in the submodule.
 
 - Record substantive agent work in [the agent logbook](docs/agent_logbook.md). When asked to update the logbooks, check the recent conversation, repository changes, commits, and saved artifacts. Add entries to [the experiment logbook](docs/experiment_logbook.md) only when the user explicitly asks to log work as an experiment, including during setup and backfill. Logbook maintenance does not authorize new runs.

@@ -6,6 +6,7 @@ The former DPPO entries E001 and E002 correspond to [E003](#e003) and [E004](#e0
 
 ## Table of contents
 
+- [E021 — Compare six exploration methods across five Allegro seeds](#e021)
 - [E020 — Compare diffusion BC across six hand directions](#e020)
 - [E019 — Fine-tune retargeted diffusion policies with recurrent DPPO](#e019)
 - [E018 — Test diffusion BC transfer in five additional hand directions](#e018)
@@ -26,6 +27,22 @@ The former DPPO entries E001 and E002 correspond to [E003](#e003) and [E004](#e0
 - [E003 — DeXtreme scratch DPPO at four execution horizons](#e003)
 - [E002 — DeXtreme cube reorientation at one billion steps per condition](#e002)
 - [E001 — EgoStand 6 Hz diffusion pretraining for Allegro](#e001)
+
+<a id="e021"></a>
+
+## E021 — 2026-12-24 14:37:07 -0600 — Compare six exploration methods across five Allegro seeds
+
+Diffusion posture averaged 13.61 poses per episode in the final 200 training updates, beating EigenDExplore (7.09) on five of five seeds and IID (10.36) on three of five.
+
+![Paired training differences in mean poses per episode against EigenDExplore and IID](experiments/human-priors/baselines.png)
+
+Only diffusion posture averaged above both baselines. Its paired gain was +6.52 poses per episode against EigenDExplore (95% t interval 1.84 to 11.20) and +3.25 against IID (−2.87 to 9.38). The latter interval crosses zero, so a consistent win over both remains unproven.
+
+![Mean poses per episode during Allegro PPO training, with five seed curves and their mean for each method](experiments/human-priors/training.png)
+
+Diffusion posture finished ahead of diffusion movement on four seeds. Movement PCA beat posture PCA on three, with most of the gain coming from seed 101. Both paired 95% intervals include zero. These curves include exploration. Deterministic checkpoint scores and the planned sample-efficiency comparison remain pending.
+
+Each run trained for 10,000 updates of 3,072 environments × 16 ticks, using seeds 101–105. The [full results and reproduction commands](experiments/human-priors/README.md) include the per-seed table, training times, paired intervals and failed launch history. See the [study plan](human-priors-for-ppo-exploration.md), [frozen inputs](../research/human_priors/HANDOFF.md), [W&B project](https://wandb.ai/maxrudolph/human-priors) and [completion audit](agent_logbook.md#a082).
 
 <a id="e020"></a>
 

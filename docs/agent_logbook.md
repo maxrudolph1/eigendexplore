@@ -6,6 +6,9 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 
 ## Table of contents
 
+- [A082 — Verify the completed human-prior training sweep](#a082)
+- [A081 — Report mean poses per episode](#a081)
+- [A080 — Move three queued PPO runs to interactive GPUs](#a080)
 - [A079 — Publish the frozen Allegro priors privately](#a079)
 - [A078 — Prepare the human priors for another server](#a078)
 - [A077 — Publish human-prior training histories to W&B](#a077)
@@ -115,6 +118,32 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 - [DPPO-A003 — Add a standalone evaluation workflow](#dppo-a003)
 - [DPPO-A002 — Simplify pre-training data and support observation history](#dppo-a002)
 - [DPPO-A001 — Release the initial DPPO implementation](#dppo-a001)
+
+<a id="a082"></a>
+
+## A082 — 2026-12-24 14:37:07 -0600 — Verify the completed human-prior training sweep
+
+Verified the local training records for all 30 runs and published the [E021 training analysis](experiment_logbook.md#e021).
+
+Each run had a 10,000-update completion marker, 500 consecutive performance windows and 11 checkpoint files with readable ZIP signatures. This checks file presence and format only. All 30 W&B finish markers were present and the publisher reported 43 finished runs including the replica, smoke tests and pilots. Slurm controller access failed and W&B API authentication verification failed during this audit. The analysis uses local logs.
+
+Rebuild the figure from the checkout with `python3 docs/experiments/human-priors/report.py`. The [report](experiments/human-priors/README.md) describes the inputs and the next step, full-episode deterministic evaluation. No new training or evaluation was launched.
+
+<a id="a081"></a>
+
+## A081 — 2026-12-23 22:16:42 -0600 — Report mean poses per episode
+
+The user requested that all cube reorientation performance reports use mean poses per episode and never use total poses reached as a score.
+
+Recorded the rule in [AGENTS.md](../AGENTS.md) and the [Allegro study plan](human-priors-for-ppo-exploration.md). Verified that the [training summarizer](../research/ls6/performance.py) computes `goals_per_episode` over completed episodes, including zero-pose episodes. Keep training and evaluation separate and weight pooled means by episode count. Historical records and raw telemetry remain unchanged. Documentation complete.
+
+<a id="a080"></a>
+
+## A080 — 2026-12-23 22:12:48 -0600 — Move three queued PPO runs to interactive GPUs
+
+Moved P seed 102 and DP and DT seed 105 to three idle interactive GPUs in the [Allegro sweep](#a076).
+
+Removed only their pending Slurm tasks, then ran the frozen [core stage](../research/human_priors/stage.sh) with task indices 8, 28 and 29 on distinct A40s. The first launch failed before Python because the shell resolved an unexecutable env file. Calling /usr/bin/env explicitly fixed it. All three passed the first PPO update and the [publisher](#a077) registered 13 live runs. Ten core runs finished and seven remained pending. Verify completion markers before full-episode scoring.
 
 <a id="a079"></a>
 
