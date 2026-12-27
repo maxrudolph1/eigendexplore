@@ -1,4 +1,4 @@
-"""Validate 6 Hz Allegro trajectories against their source ticks before windowing."""
+"""Validate 6 Hz hand trajectories against their source ticks before windowing."""
 
 import json
 
@@ -12,11 +12,12 @@ from action_bench.retargeting.keypoints import read_trajectories
 def trajectories(manifest):
     meta = json.loads(manifest.read_text())
     root = manifest.parent
-    recipe = packaged_recipe("allegro")
-    layout = load_hand_layout("allegro_right")
+    hand = meta.get("hand", "allegro")
+    recipe = packaged_recipe(hand)
+    layout = load_hand_layout(hand + "_right")
     for key in ("joint_names", "joint_lower", "joint_upper"):
         if tuple(getattr(recipe, key)) != tuple(getattr(layout, key)):
-            raise ValueError(f"Allegro recipe disagrees with layout on {key}")
+            raise ValueError(f"hand recipe disagrees with layout on {key}")
     if meta["hz"] != 6 or set(meta["episodes"].values()) != {"train", "val"}:
         raise ValueError("Expected a 6 Hz train/val split")
     expected = {root / "joints" / split / f"{uid}.npz" for uid, split in meta["episodes"].items()}

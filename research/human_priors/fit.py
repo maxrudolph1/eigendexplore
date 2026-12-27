@@ -1,4 +1,4 @@
-"""Fit paired EgoStand exploration factors in normalized Allegro coordinates."""
+"""Fit paired EgoStand exploration factors in normalized hand coordinates."""
 import hashlib
 import json
 import sys
@@ -44,10 +44,10 @@ def fit(manifest, out):
         bases[arm] = vec[:, -4:]
         factor = bases[arm] * np.sqrt(eig[-4:])
         factors[arm] = factor.astype('f')
-        L = 4 * factor / np.linalg.norm(factor)
+        L = np.sqrt(len(names)) * factor / np.linalg.norm(factor)
         result[arm] = dict(spectrum=eig[::-1].tolist(), retained=eig[-4:].sum()/eig.sum(),
                            alignment=np.square(unit @ L).sum(1).mean(),
-                           participation_ratio=256 / np.square(L.T @ L).sum())
+                           participation_ratio=len(names)**2 / np.square(L.T @ L).sum())
     result['movement_overlap'] = np.square(bases['T'].T @ bases['permuted']).sum()/4
     np.savez(out/'paired.npz', **factors)
     np.savez(out/'validation.npz', history=val, displacement=v)

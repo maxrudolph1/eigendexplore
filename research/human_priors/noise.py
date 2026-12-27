@@ -1,4 +1,4 @@
-"""Conditional action Gaussian. Factors have shape (lanes, 16, 4)."""
+"""Conditional action Gaussian. Factors have shape (lanes, joints, 4)."""
 import math
 import torch
 
@@ -10,7 +10,7 @@ def factor(predictions, reference):
 def normalized(raw):
     norm = raw.square().sum((-1, -2), keepdim=True).sqrt()
     fallback = norm < 1e-6
-    return torch.where(fallback, 0., raw * (4 / norm.clamp_min(1e-6))), fallback
+    return torch.where(fallback, 0., raw * (math.sqrt(raw.shape[-2]) / norm.clamp_min(1e-6))), fallback
 
 
 class Gaussian:
@@ -28,34 +28,39 @@ class Gaussian:
         return self.mean + self.diag * eps + (self.L @ z).squeeze(-1) * math.sqrt(.5)
 
     def entropy(self):
-        return self.log_volume + 8 * math.log(2 * math.pi * math.e)
+        return self.log_volume + .5 * self.mean.shape[-1] * math.log(2 * math.pi * math.e)
 
     def log_prob(self, action):
         w = torch.linalg.solve_triangular(self.chol, (action-self.mean).unsqueeze(-1), upper=False)
-        return -self.log_volume - 8 * math.log(2 * math.pi) - .5 * w.square().sum((-1, -2))
+        return -self.log_volume - .5 * self.mean.shape[-1] * math.log(2 * math.pi) - .5 * w.square().sum((-1, -2))
 
     def kl(self, other):
         rhs = torch.cat((self.chol, (self.mean-other.mean).unsqueeze(-1)), -1)
         w = torch.linalg.solve_triangular(other.chol, rhs, upper=False)
-        return other.log_volume - self.log_volume + .5 * (w.square().sum((-1, -2))-16)
+        return other.log_volume - self.log_volume + .5 * (w.square().sum((-1, -2))-self.mean.shape[-1])
 
 
 def check():
+    for width in (16, 20, 22):
+        check_width(width)
+
+
+def check_width(width):
     from torch.distributions import MultivariateNormal, kl_divergence
     rng = torch.Generator().manual_seed(42)
-    q, mean, shift = torch.randn(3, 64, 16, generator=rng)
+    q, mean, shift = torch.randn(3, 64, width, generator=rng)
     forecasts = q[:, None].expand(-1, 4, -1)
     dt, dp = factor(forecasts, q), factor(forecasts, mean)
     assert normalized(dt)[1].all() and (torch.linalg.matrix_rank(dp) == 1).all()
-    raw = torch.randn(64, 16, 4, generator=rng)
+    raw = torch.randn(64, width, 4, generator=rng)
     raw[0].zero_()
     for ref in (q, mean):
         torch.testing.assert_close(factor(forecasts+shift[:, None], ref+shift), factor(forecasts, ref))
     torch.testing.assert_close(factor(forecasts, mean), factor(forecasts, q*0+mean))
     a = Gaussian(q, torch.full_like(q, .5**.5), raw)
     b = Gaussian(q+.1*mean, torch.full_like(q, .8), raw)
-    torch.testing.assert_close(a.cov[0], torch.eye(16))
-    torch.testing.assert_close(a.cov.diagonal(dim1=-2, dim2=-1).sum(-1), torch.full((64,), 16.))
+    torch.testing.assert_close(a.cov[0], torch.eye(width))
+    torch.testing.assert_close(a.cov.diagonal(dim1=-2, dim2=-1).sum(-1), torch.full((64,), float(width)))
     x = a.sample(rng)
     p, r = [MultivariateNormal(g.mean, covariance_matrix=g.cov) for g in (a, b)]
     for left, right in [(a.log_prob(x), p.log_prob(x)), (a.entropy(), p.entropy()),

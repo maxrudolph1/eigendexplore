@@ -10,11 +10,15 @@ from .predict import History
 
 
 def check(root, coordinates, ema):
-    bundle = torch.jit.load(str(root/'joint_absolute/bundle/bundle.pt'), map_location='cpu')
     limits = np.load(coordinates)
+    order = torch.tensor(limits['order'])
+    lo, hi = torch.tensor(np.load(root/'paired.npz')['limits']).T
+    bundle = SimpleNamespace(layout_from_host=order, host_from_layout=order.argsort(),
+                             coordinate_signs=torch.tensor(limits['signs']),
+                             midpoint=(lo+hi)/2, half_range=(hi-lo)/2)
 
     def run(arm):
-        env = SimpleNamespace(dof_pos=torch.zeros(3, 16), num_envs=3,
+        env = SimpleNamespace(dof_pos=torch.zeros(3, len(order)), num_envs=3,
                               hand_state_reset_fn=lambda ids: None,
                               hand_dof_lower_limits=torch.tensor(limits['lower']),
                               hand_dof_upper_limits=torch.tensor(limits['upper']))

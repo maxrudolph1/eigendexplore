@@ -6,6 +6,7 @@ The former DPPO entries E001 and E002 correspond to [E003](#e003) and [E004](#e0
 
 ## Table of contents
 
+- [E022 — Compare four exploration methods before the Wuji retries](#e022)
 - [E021 — Compare six exploration methods across five Allegro seeds](#e021)
 - [E020 — Compare diffusion BC across six hand directions](#e020)
 - [E019 — Fine-tune retargeted diffusion policies with recurrent DPPO](#e019)
@@ -27,6 +28,20 @@ The former DPPO entries E001 and E002 correspond to [E003](#e003) and [E004](#e0
 - [E003 — DeXtreme scratch DPPO at four execution horizons](#e003)
 - [E002 — DeXtreme cube reorientation at one billion steps per condition](#e002)
 - [E001 — EgoStand 6 Hz diffusion pretraining for Allegro](#e001)
+
+<a id="e022"></a>
+
+## E022 — 2026-12-27 12:58:52 -0600 — Compare four exploration methods before the Wuji retries
+
+IID led Allegro deterministic evaluation at the last checkpoint shared by all four methods and training seeds 101–104.
+
+Historical reconstruction on 2026-12-27 from the publisher log, training histories and evaluation JSON before the [Wuji retries](agent_logbook.md#a087). The A40 study planned 60 fresh runs across Allegro, Wuji and Sharpa with 3,072 environments and 40,691 PPO updates each. The snapshot covered 35 training runs and 123 checkpoint evaluations. No training run had finished.
+
+![Paired Allegro training and deterministic evaluation curves through their respective shared checkpoints](experiments/cross-hand-rl/allegro.png)
+
+At update 8,000, deterministic evaluation averaged 0.856 mean poses per episode for IID, 0.340 for EigenDExplore, 0.368 for Posture PCA and 0.260 for Diffusion Posture. In training, Posture PCA led at update 17,600 with 13.113 mean poses per episode. Wuji diffusion training barely progressed on seed 101. Neither Wuji nor Sharpa had a trained four-way deterministic comparison.
+
+See the [implemented method](experiments/cross-hand-rl/method.md) and [paired results, data and reproduction commands](experiments/cross-hand-rl/README.md). [E021](#e021) used a shorter schedule and reported training only.
 
 <a id="e021"></a>
 

@@ -4,6 +4,7 @@ import os
 import runpy
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import isaacgym
 import isaacgymenvs
@@ -27,7 +28,8 @@ def make(*args, **kwargs):
     global env
     env = native_make(*args, **kwargs)
     from research.ls6.performance import Performance
-    performance = Performance(root, env.num_envs, env.rl_device)
+    performance = Performance(root, env.num_envs, env.rl_device,
+                              start=cfg.get('start_update', 0) * 49152, stop=cfg['updates'] * 49152)
     step, reset = env.step, env.reset
     resetting = False
 
@@ -55,14 +57,14 @@ class FactorStorage:
 
 
     def policy_kl(self, mu, sigma, raw, old_mu, old_sigma, old_raw, reduce):
-        a = Gaussian(mu, sigma, raw.view(-1, 16, 4))
-        b = Gaussian(old_mu, old_sigma, old_raw.view(-1, 16, 4))
+        a = Gaussian(mu, sigma, raw.view(-1, mu.shape[-1], 4))
+        b = Gaussian(old_mu, old_sigma, old_raw.view(-1, mu.shape[-1], 4))
         kl = a.kl(b)
         return kl.mean() if reduce else kl
 
 
 def init(self):
-    # The native runner enables TF32, which changes the 16-D likelihood ratios.
+    # The native runner enables TF32, which changes the Gaussian likelihood ratios.
     torch.set_float32_matmul_precision("highest")
     torch.backends.cuda.matmul.allow_tf32 = False
     net = self.model.a2c_network
@@ -72,8 +74,21 @@ def init(self):
     self.policy_rng = torch.Generator(device=device).manual_seed(cfg['seed']+10000)
     self.prior_rng = torch.Generator(device=device).manual_seed(cfg['seed']+20000)
     data = np.load(cfg['paired'])
-    bundle = env.hand_action_transform.__self__.module
     limits = torch.as_tensor(data['limits'], device=device)
+    width = env.dof_pos.shape[-1]
+    if cfg['hand'] == 'allegro':
+        bundle = env.hand_action_transform.__self__.module
+    else:
+        # Corrected hosts scale absolute actions directly in URDF joint order.
+        names = cfg['identity']['host_joints']
+        layout = data['names'].tolist()
+        if len(layout) != width or set(names) != set(layout) or env.hand_action_transform is not None:
+            raise ValueError('Prior and corrected host disagree on joints or control')
+        order = torch.tensor([names.index(j) for j in layout], device=device)
+        lo, hi = env.hand_dof_lower_limits[order], env.hand_dof_upper_limits[order]
+        bundle = SimpleNamespace(layout_from_host=order, host_from_layout=order.argsort(),
+                                 coordinate_signs=torch.ones_like(lo), joint_lower=lo, joint_upper=hi,
+                                 midpoint=(lo+hi)/2, half_range=(hi-lo)/2)
     torch.testing.assert_close(limits[:, 0], bundle.joint_lower)
     torch.testing.assert_close(limits[:, 1], bundle.joint_upper)
     host_limits = (limits*bundle.coordinate_signs[:, None]).sort(1).values[bundle.host_from_layout]
@@ -81,14 +96,17 @@ def init(self):
     # bundle uses the retargeting limits. Verify both maps independently.
     assert (env.hand_dof_upper_limits > env.hand_dof_lower_limits).all()
     for sign, expected in [(-1, host_limits[:, 0]), (1, host_limits[:, 1])]:
-        targets = bundle.decode(torch.full_like(env.dof_pos, sign), env.dof_pos)
+        if cfg['hand'] == 'allegro':
+            targets = bundle.decode(torch.full_like(env.dof_pos, sign), env.dof_pos)
+        else:
+            targets = env.hand_dof_lower_limits if sign == -1 else env.hand_dof_upper_limits
         torch.testing.assert_close(targets, expected.expand_as(targets))
     np.savez(root/'coordinates.npz', target=host_limits.cpu().numpy(),
              lower=env.hand_dof_lower_limits.cpu().numpy(), upper=env.hand_dof_upper_limits.cpu().numpy(),
              signs=bundle.coordinate_signs.cpu().numpy(), order=bundle.layout_from_host.cpu().numpy())
     if matched:
         net.eigendexplore = FactorStorage()
-        net.eigendexplore.basis = torch.empty(64, device=device)
+        net.eigendexplore.basis = torch.empty(width * 4, device=device)
         if arm in ('P', 'T'):
             fixed = torch.as_tensor(data[arm], device=device)
             self.raw = (fixed*bundle.coordinate_signs[:, None])[bundle.host_from_layout].expand(env.num_envs,-1,-1)
@@ -145,7 +163,18 @@ def init(self):
             self.totals[4] += 1
         return out
     self.model.forward = measured_policy
-    self.save(str(root/'update-0'))
+    start = cfg.get('start_update', 0)
+    if self.epoch_num != start or self.frame != start * 49152:
+        raise ValueError('Restored epoch or frame counter disagrees with the run protocol')
+    if start:
+        # Anchor the extended linear decay at the restored optimizer LR.
+        scheduler = self.scheduler
+        remaining = scheduler.max_steps - start
+        scheduler.start_lr = scheduler.min_lr + (self.last_lr - scheduler.min_lr) * scheduler.max_steps / remaining
+        self.policy_rng.manual_seed(cfg['seed'] + 10000 + start)
+        self.prior_rng.manual_seed(cfg['seed'] + 20000 + start)
+    else:
+        self.save(str(root/'update-0'))
     self.started = time.monotonic()
 
 
@@ -155,7 +184,7 @@ def check_rollout(self, batch):
     mu, sigma, action = (batch[k][:256] for k in ('mu', 'sigma', 'actions'))
     cov = torch.diag_embed(sigma.square())
     if matched:
-        raw = batch['eigen_sigma'][:256].reshape(-1, 16, 4)
+        raw = batch['eigen_sigma'][:256].reshape(-1, mu.shape[-1], 4)
         cov = Gaussian(mu, sigma, raw).cov
     elif arm == 'EigenDExplore':
         basis = self.model.a2c_network.eigendexplore.basis
@@ -173,7 +202,7 @@ def gradients(self, batch):
         self.checked_rollout = True
     if matched:
         rollout = self.raw
-        self.raw = batch['eigen_sigma'].view(-1, 16, 4)
+        self.raw = batch['eigen_sigma'].view(-1, rollout.shape[1], 4)
     try:
         return native_grad(self, batch)
     finally:
@@ -184,7 +213,7 @@ def gradients(self, batch):
 def epoch(self):
     result = native_epoch(self)
     n = self.epoch_num
-    if n <= 2 or n % 20 == 0:
+    if n <= 2 or n % 20 == 0 or n == cfg['updates']:
         record = dict(update=n, seconds=time.monotonic()-self.started, collection_fps=49152/result[1],
                       peak_bytes=torch.cuda.max_memory_allocated(), kl=float(torch.stack(result[8]).mean()))
         clip, rms2, fallback, small = (self.totals[:4]/self.totals[4]).tolist()

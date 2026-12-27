@@ -26,7 +26,7 @@ def validate(root):
     np.testing.assert_array_equal(paired['names'], best['joint_names'])
     np.testing.assert_array_equal(paired['limits'], best['joint_limits'])
     torch.save(best['ema'], root/'ema.pt')
-    model = load_ema(root/'ema.pt', 'cuda')
+    model = load_ema(root/'ema.pt', 'cuda', len(paired['names']))
     rng = torch.Generator(device='cuda').manual_seed(42)
     val = np.load(root/'validation.npz')
     h = torch.as_tensor(val['history'], device='cuda')
@@ -42,9 +42,9 @@ def validate(root):
         raw = factor(y, ref)
         L, fallback = normalized(raw)
         alignment = (unit[:, None] @ L).square().sum((1, 2))
-        rank = 256 / (L.mT @ L).square().sum((1, 2))
+        rank = L.shape[1]**2 / (L.mT @ L).square().sum((1, 2))
         report[arm] = dict(alignment=float(alignment.masked_fill(fallback.flatten(), 1)[keep].mean()),
-                           participation_ratio=float(rank.masked_fill(fallback.flatten(), 16).mean()),
+                           participation_ratio=float(rank.masked_fill(fallback.flatten(), L.shape[1]).mean()),
                            fallback=float(fallback.float().mean()),
                            norm_quantiles=torch.quantile(raw.flatten(1).norm(dim=1),
                                                         y.new_tensor([0., .01, .5, 1.])).tolist())

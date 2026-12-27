@@ -6,6 +6,12 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 
 ## Table of contents
 
+- [A088 — Reconstruct the pre-retry comparison and document Diffusion Posture](#a088)
+- [A087 — Requeue the three missing Wuji seed 102 runs](#a087)
+- [A086 — Backfill cross-hand training and evaluation histories in W&B](#a086)
+- [A085 — Start deterministic evaluation across the 2B training grid](#a085)
+- [A084 — Launch the three-hand A40 comparison and prepare the A100 handoff](#a084)
+- [A083 — Extend human-prior PPO to three hands and two billion frames](#a083)
 - [A082 — Verify the completed human-prior training sweep](#a082)
 - [A081 — Report mean poses per episode](#a081)
 - [A080 — Move three queued PPO runs to interactive GPUs](#a080)
@@ -118,6 +124,103 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 - [DPPO-A003 — Add a standalone evaluation workflow](#dppo-a003)
 - [DPPO-A002 — Simplify pre-training data and support observation history](#dppo-a002)
 - [DPPO-A001 — Release the initial DPPO implementation](#dppo-a001)
+
+<a id="a088"></a>
+
+## A088 — 2026-12-27 13:11:36 -0600 — Reconstruct the pre-retry comparison and document Diffusion Posture
+
+Backfilled [E022](experiment_logbook.md#e022) from the final complete publisher pass before [A087](#a087) and traced the [method](experiments/cross-hand-rl/method.md) against the frozen study code and settings.
+
+The [report](experiments/cross-hand-rl/README.md) separates adaptive training from deterministic evaluation, checks 123 checkpoint summaries against their seed files and restricts the plot to matched Allegro seeds. [E021](experiment_logbook.md#e021) already covered the earlier six-arm results. No new jobs were launched for this reconstruction.
+
+Next, check Wuji diffusion seed 101 against the other seeds and compare all five paired seeds at common deterministic milestones before drawing conclusions about hand transfer. The snapshot cannot resolve the cause of the training and evaluation gap.
+
+<a id="a087"></a>
+
+## A087 — 2026-12-27 12:59:48 -0600 — Requeue the three missing Wuji seed 102 runs
+
+Requeued Wuji seed 102 EigenDExplore, posture PCA and diffusion posture after verifying these were the only missing [A084](#a084) runs.
+
+The original tasks failed creating a shared seed directory before writing any checkpoints. Pre-created the shared parents for all three hands and retained exclusive creation of each run directory. The retries use the frozen launcher and existing 40,691-update settings with indices 5–7. They wait for four original Wuji tasks to end, allowing for one other queued task under the limit of 16 per hand. Updated the status and timeout checks to include the new array.
+
+Verified 35 running and 25 pending production tasks. The three retries are pending dependencies. Check for the first progress rows and [W&B](#a086) histories when they start.
+
+<a id="a086"></a>
+
+## A086 — 2026-12-27 12:11:50 -0600 — Backfill cross-hand training and evaluation histories in W&B
+
+Published the [A084](#a084) training histories and [A085](#a085) deterministic evaluations to [human-priors](https://wandb.ai/maxrudolph/human-priors) with both group and tag `cross_hand_rl_12262026`.
+
+A separate CPU publisher follows per-run JSONL files and the completed checkpoint CSV every 45 seconds. Stable run IDs append the hand, arm and training seed to the group. Use `train/goals_per_episode` against `environment_steps` and `eval/goals_per_episode` against `eval/environment_steps` for mean poses per episode. Evaluation may arrive late. The two series have separate frame axes.
+
+The W&B API audit matched 28,316 training rows and 123 evaluation scores across 34 active runs. A second read of Allegro DP seed 101 advanced from update 17,060 to 17,080. New runs are discovered automatically. The publisher handoff after the scheduler time limit is queued and remains untested. Check the private notes for the audit command and job list. Wuji seed 102 EigenDExplore, P and DP failed before training started and had no histories to publish. Confirm their queue status before retrying.
+
+<a id="a085"></a>
+
+## A085 — 2026-12-26 17:38:32 -0600 — Start deterministic evaluation across the 2B training grid
+
+Started [fixed-play evaluation](../research/human_priors/README.md#deterministic-evaluation-of-the-2b-comparison) of the [A084](#a084) training runs and verified the first complete checkpoint.
+
+**Evaluation.** At each 100M milestone from zero through 2B use the nearest scheduled checkpoint, including update 40,691. Record actual steps. The [scorer](../research/human_priors/evaluate.py) uses the recurrent actor mean, frozen ADR ranges, smoothing 0.1878 and a 30-success limit. It disables exploration and randomized initial progress. Seeds 303, 404 and 505 each supply 1,024 complete episodes including zero-pose episodes. The [grid exporter](../research/human_priors/evaluation_grid.py) pools only complete seed sets. Run `python3 research/human_priors/evaluation_grid.py "$ROOT"` between dispatches to refresh the CSVs. Checked 21 unique nearest points, incomplete-set handling, zero-valued means and CPU actor inference.
+
+**First result.** Batch job 164757 scored Allegro diffusion posture, training seed 101, update 2,000 (98,304,000 transitions). Deterministic evaluation averaged 0.000651 poses per episode across 3,072 episodes. This is one early checkpoint. No method comparison is available yet.
+
+**Recovery and follow-up.** Both new priors completed 100,000 updates and validation. The original Wuji and Sharpa training arrays never started after a shared gymtorch binary failed to load on a different host. Retried only missing checks with node-specific builds and replaced the dependent arrays with 164747 and 164750. Wuji passed and began training. Sharpa passed its gate and is queued. Check the replacement arrays before moving work to another cluster.
+
+The first dispatcher (164758) found 42 ready checkpoints after the pilot. It queued 32 distinct checkpoints in array 164763 with follow-up dispatcher 164764. It schedules up to four batch GPU workers per wave, skips unfinished checkpoint files and checks again when new snapshots arrive. Inspect failures, missing checkpoints and the 21-day dispatch deadline before interpreting coverage. The full plan spans 1,260 checkpoint scores and 3,870,720 episodes. Verify all five training seeds per method before comparing evaluation curves. See the local notes for the private run location and scheduler controls.
+
+<a id="a084"></a>
+
+## A084 — 2026-12-26 13:24:01 -0600 — Launch the three-hand A40 comparison and prepare the A100 handoff
+
+Submitted 60 fresh 2B-frame training runs using [A083](#a083), with five paired seeds per hand and IID, EigenDExplore, posture PCA and diffusion posture.
+
+Use the [research instructions](../research/human_priors/README.md) with the four selected arms, seeds 101–105, 3,072 environments and 40,691 updates. For example, from the frozen source run `python3 -m research.human_priors.launch "$PLAN" "$OUT" DP 101 40691 --hand "$HAND" --paired "$STUDY/paired.npz" --ema "$STUDY/ema.pt"`. Each array uses task index 4 × (seed − 101) plus the zero-based arm index in the order above. The launch snapshot includes the uncommitted A083 changes and DPPO fb6c91f.
+
+Interactive preparation steps stopped before writing any joint files. All active work uses batch allocations. Allegro passed all four 20-update checks and the paired initialization and checkpoint checks. The final throttle is 16 per hand. Three early seed 105 tasks were requeued after lowering it and their startup files were preserved. Allegro has 16 running and four pending. Wuji and Sharpa are retargeting. Each hand's production runs depend on its fitted inputs and checks.
+
+For updates 3–20 on Allegro, single-run IID and posture PCA measured about 11,959 and 12,034 transitions/s. Concurrent runs on one A40 measured 6,898 and 6,876 each. At those rates sharing would take about 81 hours per run, beyond the 72-hour limit. Kept one run per GPU. These short measurements are scheduling estimates. Check each hand's progress, GPU logs and timeout collector. A collector can launch one continuation per explicit time-limit failure with a saved checkpoint. This recovery path has not been exercised end to end. No performance comparison is available yet.
+
+### A100 handoff · 2026-12-26 14:01:41 -0600
+
+All 60 planned combinations already have A40 submissions. Before adding A100 jobs, decide whether to extend the seed set or move specific pending tasks. Check the live queue and run directories first. Confirm a moved task has left the original queue before launching its replacement. Keep interactive GPUs free and account for the 16 concurrent production slots per hand across sites. No A100 jobs have been submitted for this study.
+
+| Hand | Preparation | Checks and gate | Production array | Verified status at handoff |
+| --- | --- | --- | --- | --- |
+| Allegro | [E021](experiment_logbook.md#e021) frozen inputs | 164668, 164669 | 164670 | Seeds 101–104 running, seed 105 queued. Latest progress rows spanned updates 480–760. Only update 0 research snapshots existed. |
+| Wuji | 164666 | 164671, 164672 | 164673 | 94 of 408 recordings retargeted. All 20 production tasks waiting. |
+| Sharpa | 164667 | 164674, 164675 | 164676 | 94 of 408 recordings retargeted. All 20 production tasks waiting. |
+
+**Recreate the runnable checkout.** Apply the study's saved `changes.patch` once to clean parent revision `c6ddf22` and check out DPPO `fb6c91f`. The parent commit alone lacks the three-hand changes. See the machine-local notes for the study root. The [earlier A100 check](#a021) verified distributed DPPO. This study uses single-GPU recurrent PPO with a frozen exploration prior. Its A100 throughput remains unmeasured.
+
+**Prepare each hand.** Follow the [server setup](../research/human_priors/README.md#moving-to-another-server) and regenerate both local launch plans with 3,072 environments. For Wuji and Sharpa prepare the [corrected hosts](../research/dextreme_hands/README.md#prepare-a-new-workspace) and export `HAND_WORK`. Transfer each hand's own `paired.npz`, `ema.pt`, `fit.json` and `validation.json` after validation. Only Allegro's four files were ready at handoff. For continuation also copy the matching full `update-N.pth` and adjacent `protocol.json` and follow the [resume instructions](../research/human_priors/README.md#extending-a-saved-run).
+
+**First A100 batch check.** Use one 40 GB A100 per task with indices 0–3. Set `STUDY` to the prepared hand directory and `HAND` to `allegro`, `wuji` or `sharpa`. The repository's six-arm stage script uses different indices.
+
+```bash
+set -euo pipefail
+arms=(IID EigenDExplore P DP)
+arm=${arms[SLURM_ARRAY_TASK_ID]}
+method=joint_absolute
+if [[ $arm == EigenDExplore ]]; then method=eigendexplore; fi
+python3 -m research.human_priors.launch "$STUDY/$method/launch.json" \
+  "$STUDY/a100-smoke/$arm" "$arm" 101 20 --hand "$HAND" \
+  --paired "$STUDY/paired.npz" --ema "$STUDY/ema.pt"
+```
+
+Run the study's saved four-arm `gate.py` with the simulator interpreter and arguments `"$STUDY/a100-smoke" 20`. Compare end-to-end transitions/s over updates 3–20 using `18 * 49152 / (seconds_20 - seconds_2)` from `progress.jsonl`. Record GPU utilization and peak device memory. Confirm wall time and available queue capacity before choosing production tasks. For a fresh production run use the assigned seed, a new directory and 40,691 updates.
+
+<a id="a083"></a>
+
+## A083 — 2026-12-26 13:10:20 -0600 — Extend human-prior PPO to three hands and two billion frames
+
+Extended the [research launcher](../research/human_priors/README.md) to the corrected Wuji and Sharpa hosts, with 40,691 updates of 49,152 transitions and checkpoint continuation.
+
+The [E021](experiment_logbook.md#e021) Allegro Eigen settings matched a regenerated upstream export byte for byte. The release package and assets match upstream a89b5f9. E021 trained fresh policies with 3,072 environments under a 20,360-update schedule. The released DeXtreme preset uses 16,384 environments. Keep E021 continuations separate from fresh 2B comparisons.
+
+Both CPU examples and `python -m research.human_priors.noise` passed. The two new keypoint splits matched the Allegro 511,474 training and 66,710 validation windows. Two-update A40 DP checks passed for all hands after fixing a missing reset callback on Wuji. Only Allegro used a fitted diffusion prior. Wuji and Sharpa used randomly initialized U-Nets and temporary factors to check integration. Wuji EigenDExplore also passed. The maximum observed rollout likelihood ratio error was below 0.000012. The documented Allegro DP resume command with final update 10002 restored seed 101 at update 10000 and saved frame 491,618,304 with continuous learning-rate decay. Sampling and episode state restart.
+
+Next, retarget and train the two hand-specific priors, run all six smoke arms per hand and time matched single-GPU pilots before choosing hardware. No production sweep or A100 benchmark was launched.
 
 <a id="a082"></a>
 

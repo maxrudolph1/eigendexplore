@@ -45,7 +45,7 @@ def open_run(root, folder, stage):
         p = json.loads((folder/'protocol.json').read_text())
         name = f"{stage}-{p['arm']}-s{p['seed']}"
         cfg = {k: p[k] for k in ('arm','seed','updates','repo','dppo','job','replica_step','split')}
-        cfg.update(num_envs=3072, horizon=16, schedule_updates=20360,
+        cfg.update(num_envs=3072, horizon=16, schedule_updates=p['schedule_updates'], hand=p['hand'],
                    host_commit=p['identity']['host_commit'], basis_id=p['identity']['basis_id'])
     run = wandb.init(entity=os.environ['WANDB_ENTITY'], project=os.environ['WANDB_PROJECT'],
                      id=root.name+'-'+name, name=name, group=root.name+'-'+stage,

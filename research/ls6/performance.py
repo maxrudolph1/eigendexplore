@@ -9,7 +9,7 @@ TERMS = ("dist_rew", "rot_rew", "action_penalty", "action_delta_penalty",
 class Performance:
     """Each window counts every transition and every episode ending in it."""
 
-    def __init__(self, directory, lanes, device, interval=INTERVAL):
+    def __init__(self, directory, lanes, device, interval=INTERVAL, *, start=0, stop=None):
         import torch
         import torch.distributed as dist
 
@@ -20,7 +20,8 @@ class Performance:
         if interval <= 0 or interval % self.stride:
             raise ValueError("Logging interval must be divisible by the global environment count")
         self.interval = interval
-        self.steps = 0
+        self.steps = self.window_start = start
+        self.stop = stop
         # Per-lane return, length, goals and each native reward component.
         self.partial = torch.zeros((3 + len(TERMS), lanes), dtype=torch.float64, device=device)
         # Completed episode sums plus count, successes, squared returns, all tick rewards and goals.
@@ -47,14 +48,15 @@ class Performance:
         s[-1].add_(hits)
         p.masked_fill_(done.unsqueeze(0), 0)
         self.steps += self.stride
-        if self.steps % self.interval == 0:
+        if self.steps % self.interval == 0 or self.steps == self.stop:
             sums = s.sum(dim=1)
             if self.world > 1:
                 torch.distributed.reduce(sums, dst=0)
             if self.primary:
-                row = summarize(sums.tolist(), self.steps, self.interval)
+                row = summarize(sums.tolist(), self.steps, self.steps - self.window_start)
                 with self.path.open("a") as f:
                     f.write(json.dumps(row, allow_nan=False) + "\n")
+            self.window_start = self.steps
             s.zero_()
 
 
