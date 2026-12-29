@@ -6,6 +6,13 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 
 ## Table of contents
 
+- [A095 — Hand off the Allegro comparison and record the Slurm holds](#a095)
+- [A094 — Retire the remaining three-hand jobs and preserve the Allegro comparison](#a094)
+- [A093 — Launch the paired Allegro learning-rate comparison](#a093)
+- [A092 — Verify how Allegro adapts randomization during training](#a092)
+- [A091 — Stop Wuji and Sharpa training and check the Allegro reversal in fixed play](#a091)
+- [A090 — Check what the remaining three-hand runs can establish](#a090)
+- [A089 — Audit E021 reproducibility and restore the original PPO schedule option](#a089)
 - [A088 — Reconstruct the pre-retry comparison and document Diffusion Posture](#a088)
 - [A087 — Requeue the three missing Wuji seed 102 runs](#a087)
 - [A086 — Backfill cross-hand training and evaluation histories in W&B](#a086)
@@ -124,6 +131,96 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 - [DPPO-A003 — Add a standalone evaluation workflow](#dppo-a003)
 - [DPPO-A002 — Simplify pre-training data and support observation history](#dppo-a002)
 - [DPPO-A001 — Release the initial DPPO implementation](#dppo-a001)
+
+<a id="a095"></a>
+
+## A095 — 2026-12-29 13:24:53 -0600 — Hand off the Allegro comparison and record the Slurm holds
+
+One [paired Allegro trial](#a093) was training on the original cluster, with the other 27 tasks and the report job on user hold.
+
+At 13:24 CST, `squeue -j 166519,166520` and `python3 -B status.py` in the private study directory showed task `166519_0` at update 1,600 of 10,000 for seed 106, DP, horizon 20,360. The checkpoint at `core/106/DP/20360/update-1000.pth` had a readable ZIP directory. Tasks 1–27 and collector 166520 showed `JobHeldUser`. No paired result is available. No jobs were changed during the handoff. [A094](#a094) covers the separate E022 shutdown.
+
+On `main` from `c955285`, checked the [launcher](../research/human_priors/launch.py) and [study scripts](experiments/human-priors/decay/README.md) against the frozen copies and verified all 28 recorded dry runs against the plan. Python and Bash syntax checks passed. Checked coverage of all 2,250 [training windows](experiments/human-priors/allegro-training.csv) and reproduced the [60 fixed-play batches](experiments/human-priors/fixed-10000.csv) byte for byte using the [comparison commands](experiments/human-priors/allegro-comparison.md#reproduction). These data cover E021 and E022.
+
+Start with the [server handoff](../research/human_priors/HANDOFF.md) from the repository root. The repository pins DPPO `c205674`, while the archived trials used `fb6c91f`. The older local DPPO audit files and EgoSuite brief remain separate. Before scheduling any trials elsewhere, recheck the original array and decide where to run the held tasks. Keep each seed, arm and horizon assigned to one server.
+
+<a id="a094"></a>
+
+## A094 — 2026-12-29 11:32:12 -0600 — Retire the remaining three-hand jobs and preserve the Allegro comparison
+
+Stopped the last two [E022](experiment_logbook.md#e022) training tasks and the old evaluation and tracking chain, freeing two GPUs while the [paired decay comparison](#a093) continued.
+
+Wuji and Sharpa were already off the queue. The old seed 105 IID and Diffusion Posture extensions had passed the 10,000-update comparison point. Verified the archived evaluation inputs, then cancelled 164670_16 and 164670_19. Waited for the latter's 30,000-update save before cancellation. Read the final saved archives and checked epoch and frame counters for IID at 36,000 and Diffusion Posture at 30,000. E022 ends with 18 of 20 Allegro runs at 40,691 updates. Neither partial run should count as a completed long-horizon replicate.
+
+Cancelled the held timeout check 164687, evaluation array 166047 and dispatcher 166048, and tracking successor 165425. Tracker 165424 exited cleanly through its stop flag. Verified the old jobs left the queue and confirmed both training cancellations in the logs. No outputs were deleted. Interactive allocations and unrelated jobs were untouched.
+
+At 11:32 CST, array 166519 had one running task and 27 waiting with a limit of eight. Collector 166520 still depends on it. Run `squeue -j 166519,166520` and use `python3 -B status.py` in the [comparison directory](experiments/human-priors/decay/README.md#reproduction-and-handoff) to check progress.
+
+<a id="a093"></a>
+
+## A093 — 2026-12-29 11:14:52 -0600 — Launch the paired Allegro learning-rate comparison
+
+Submitted 28 Allegro runs to test whether the change in actor decay horizon explains the [earlier reversal](#a091) between Diffusion Posture and IID.
+
+The [design and reproduction commands](experiments/human-priors/decay/README.md) use one E022 code snapshot with the explicit schedule option from the working tree at `c955285`, DPPO `fb6c91f` and byte-matched frozen prior inputs. All conditions start fresh, keep [automatic domain randomization](#a092) and stop at 10,000 updates. The two methods and the 20,360 and 40,691 decay horizons are crossed within each seed. Use new seeds 106–110 for the primary paired change in the DP minus IID margin. Compare repeats of seeds 103 and 105 separately against their archived values. Each task scores its final mean actor on 1,024 full first episodes per evaluation seed 303, 404 and 505. Training windows and fixed play use mean poses per episode with episode-weighted pooling within each training seed.
+
+Checked all 28 launch commands against both archives, accounting for seed, output path and horizon. GPU smoke job 166515 completed all four conditions on seed 103. Initial actors, critics, optimizers, coordinates and ADR states matched the archived runs. Verified checkpoint rates and likelihoods. The [collector](experiments/human-priors/decay/summarize.py) calculations reproduced the earlier training and fixed-play changes in margin. Rebuilt all 2,250 archived training windows byte for byte after making the exporter accept the run path.
+
+Array 166519 tasks 0–27 request one A40, four CPUs, 16 GiB RAM and 22 hours each, with at most four concurrent tasks. No interactive allocations were used for training or scoring. CPU collector 166520 depends on the full array. Task 0 started on seed 106 with DP and horizon 20,360. Verified the live launch configuration, initial checkpoint and first 20-update log window with 13,732 completed episodes. The other 27 tasks were pending priority at 11:15 CST. No new comparison result yet.
+
+**2026-12-29 11:21:07 -0600 update.** Raised the live concurrency limit from four to eight with `scontrol update JobId=166519 ArrayTaskThrottle=8`. Slurm confirmed the change. Task 0 continued running and 27 tasks remained queued.
+
+Run `squeue -j 166519,166520` and `python3 -B status.py` from the private study root. Check `logs/core-166519_<task>.log`, `core/<seed>/<arm>/<horizon>/update-10000.pth` and the matching `scores/` verification marker. Inspect `results/paired.csv` and `results/repeats.csv` after collection. The [recovery instructions](experiments/human-priors/decay/README.md#reproduction-and-handoff) cover incomplete tasks. Keep the historical repeats out of the primary estimate.
+
+<a id="a092"></a>
+
+## A092 — 2026-12-29 10:51:27 -0600 — Verify how Allegro adapts randomization during training
+
+All 30 [E021](experiment_logbook.md#e021) and 20 Allegro [E022](experiment_logbook.md#e022) training configurations enabled the same adaptive domain randomization (ADR) rules.
+
+Compared `task.task.adr` in every Allegro `core/*/*/runs/*/config.yaml` and traced `recycle_envs` and `adr_update` in the pinned DeXtreme host. The host assigns a random draw below 0.4 to regular sampling and the remainder to boundary sampling. That gives a 60% chance of a boundary assignment on reset despite the name `worker_adr_boundary_fraction`. Each boundary uses its own rolling window of 256 episodes. Above 20 mean poses per episode it expands by a configured step, below 5 it contracts toward the initial range, and otherwise it stays put. The [fixed-play scorer](../research/dextreme_hands/play_env.py) freezes the ranges.
+
+To reproduce, run `grep -m1 -B1 '^Changing .*Queue length' "$TRAIN_LOG"` on each DP training log. The first E021 change expanded the cube observation delay probability from a maximum of 0.05 to 0.06 during update 5,274. The first E022 DP change was at update 6,351. Both followed the [gap at update 4,000](experiments/human-priors/allegro-comparison.md#when-the-training-gap-appeared). Later effects remain unresolved. Compare range histories by seed before considering a controlled run with fixed training ranges. No jobs or settings changed.
+
+<a id="a091"></a>
+
+## A091 — 2026-12-29 00:03:45 -0600 — Stop Wuji and Sharpa training and check the Allegro reversal in fixed play
+
+The Allegro ranking reversed in fixed play as well as training, and the original fixed-play advantage for Diffusion Posture depended on seed 103.
+
+Following [A090](#a090), cancelled Wuji arrays 164747 and 165463, Sharpa array 164750 and their timeout checks 164751 and 164752 at the user's request. Verified that 12 running Wuji tasks, 16 running Sharpa tasks and four held Sharpa tasks left the queue. The latest saved checkpoint archives for all 28 interrupted runs had readable ZIP directories. Preserved all outputs. Allegro array 164670 has 16 finished runs and four running seed 105 tasks. Mixed evaluation jobs 166047 and 166048 remain held.
+
+The [Allegro comparison and reproduction commands](experiments/human-priors/allegro-comparison.md) cover [E021](experiment_logbook.md#e021) and [E022](experiment_logbook.md#e022) at update 10,000. Cancelled pending score array 166293 and used only the two interactive GPUs approved for scoring. All scoring workers exited. Combined 36 new batches with 24 verified E022 batches from the raw files. The [fixed-play results](experiments/human-priors/fixed-10000.csv) cover 20 checkpoints and 61,440 completed episodes. No changes to the original evaluation grid.
+
+**Fixed-play evaluation.** Diffusion Posture and IID averaged 1.15 and 0.74 mean poses per episode in E021, then 0.68 and 1.00 in E022. For each training seed the winner agreed with training on all three evaluation seeds. Excluding training seed 103 reverses the E021 evaluation ranking. Five-seed intervals for both margins include zero.
+
+**Training.** Diffusion Posture reached five mean poses per episode later on all five seeds, with the gap visible before the first ADR range change. At update 20,000 it averaged 12.32 against IID's 11.93, winning two seeds. The [previous audit](#a089), CPU actor comparisons and noise-scale swaps leave schedule effects and run-to-run variation unresolved. No fresh training was launched. Recheck the four remaining runs with `squeue -u "$USER"` and `python3 status.py` in the E022 root. The next decision is whether to interleave new DP and IID replicates with a common 10,000-update stop and both actor schedules.
+
+<a id="a090"></a>
+
+## A090 — 2026-12-28 22:50:00 -0600 — Check what the remaining three-hand runs can establish
+
+The four finished Allegro seeds have similar late training means across methods, while the [earlier ranking reversal](#a089) remains unexplained.
+
+Checked [E022](experiment_logbook.md#e022) from main at `c955285`. All 56 started runs use 40,691 updates for both training and the actor schedule. Of 60 planned runs, 24 finished, 32 were training and four Sharpa seed 105 jobs were held. The remaining Allegro seed 105 is the only one where Diffusion Posture beat IID at update 10,000 in this study. Wuji and Sharpa still have large differences across seeds. Finishing these runs tests learning speed and consistency under the longer schedule.
+
+**Training.** Using the [report's pooling rule](experiments/cross-hand-rl/README.md#snapshot-and-reproduction), weight `performance.jsonl` values of `goals_per_episode` by completed episodes within each 200-update window, then average matched seeds equally. For Allegro seeds 101–104, IID and Diffusion Posture averaged 12.56 and 5.84 mean poses per episode through update 10,000. Over updates 40,481–40,680 the four means were 11.41 for IID, 11.46 for EigenDExplore, 11.36 for Posture PCA and 11.47 for Diffusion Posture. On Wuji, Diffusion Posture seed 101 averaged 0.99 in that late window. Seeds 103–105 had already reached 6.67–11.00 at update 18,000.
+
+**Fixed-play evaluation.** A read-only scan of 561 seed files verified 187 complete checkpoint scores against the [grid rules](../research/human_priors/evaluation_grid.py). All 164 entries in the saved CSV agreed, but 23 scores were absent. At update 10,000, Allegro IID led on each of seeds 101–104, averaging 1.10 mean poses per episode against 0.45 for Diffusion Posture. Seed 105 and final evaluations were unavailable. Evaluation jobs 166047 and 166048 were held.
+
+No jobs or study outputs changed. Recheck with `squeue -u "$USER"` and `python3 status.py` in the study root. Before using the dashboard, reconcile the missing rows with the underlying evaluation files. The next comparison is [fixed-play scoring of the original checkpoints](experiments/human-priors/reproduction.md#deterministic-evaluation-is-still-outstanding) alongside matched current checkpoints. Testing repeatability still requires fresh training with the original schedule.
+
+<a id="a089"></a>
+
+## A089 — 2026-12-28 11:36:04 -0600 — Audit E021 reproducibility and restore the original PPO schedule option
+
+Rebuilt the [E021](experiment_logbook.md#e021) training CSV byte for byte and found that the [later study](experiment_logbook.md#e022) changed the actor learning-rate horizon while using identical Allegro prior files.
+
+The [audit and commands](experiments/human-priors/reproduction.md) cover the frozen adapters, all 20 paired initial states, a same-schedule pilot repeat and 25,000 training intervals. E021 diffusion averaged 13.61 mean poses per episode in training against 7.96 at the same point in the later study. The same seed and schedule did not reproduce the pilot trajectory. The schedule change alone cannot explain the reversal conclusively. CPU replay found no difference in the frozen sampling and likelihood paths on identical inputs. A simpler current-posture direction captures much of the structured variance offline. Its task performance is unknown.
+
+On main at `c955285`, added [explicit stopping and schedule controls](../research/human_priors/README.md#reproduce-the-e021-training-protocol) and an E021 export guard. Regenerated both templates CPU-only and checked the commands for all 42 original smoke, pilot and core trials and the 20 later Allegro trials with simulator execution intercepted. The 2B defaults and exploration method remain unchanged. No jobs were launched or modified. The unrelated DPPO checkout and untracked audit files were left alone.
+
+All 330 E021 checkpoint archives had readable ZIP directories, and the 30 final mean actors loaded and produced finite CPU actions. Fixed-play scoring of these policies is outstanding. After the current sweep, the next decision is whether to score the original checkpoints first and independently repeat training with the original schedule before changing the method.
 
 <a id="a088"></a>
 

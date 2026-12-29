@@ -10,10 +10,10 @@ seed=$((101+index/6))
 case "$stage" in
     smoke) updates=2 ;;
     pilot) updates=2000 ;;
-    core) updates=40691 ;;
+    core) updates=${CORE_UPDATES:-40691} ;;
     *) exit 2 ;;
 esac
-if ((index < 0 || index >= (updates == 40691 ? 30 : 6))); then
+if ((index < 0 || index >= 30)) || [[ $stage != core && $index -ge 6 ]]; then
     echo "Invalid task index for $stage" >&2
     exit 2
 fi
@@ -25,5 +25,6 @@ if [[ $arm == EigenDExplore ]]; then method=eigendexplore; fi
 out=$STUDY/$stage/$arm
 if [[ $stage == core ]]; then out=$STUDY/$stage/$seed/$arm; fi
 python3 -m research.human_priors.launch "$STUDY/$method/launch.json" "$out" "$arm" "$seed" "$updates" \
+    --schedule-updates "${SCHEDULE_UPDATES:-40691}" \
     --hand "${HAND:-allegro}" --paired "$STUDY/paired.npz" --ema "$STUDY/ema.pt"
 test "$(cat "$out/complete")" == "$updates"

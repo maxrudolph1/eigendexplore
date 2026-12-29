@@ -82,7 +82,7 @@ cube offset, joint count and Eigen settings when HAND selects another hand.
 for method in joint_absolute eigendexplore; do
   action-bench config --benchmark dextreme --hand allegro --method "$method" > "$STUDY/$method.yaml"
   action-bench run "$STUDY/$method.yaml" --installation "$INSTALLATION" \
-    --output "$STUDY/$method" --seed 101 --gpu 0 --num-envs 3072 --max-epochs 40691 --prepare-only
+    --output "$STUDY/$method" --seed 101 --gpu 0 --num-envs 3072 --max-epochs "${SCHEDULE_UPDATES:-40691}" --prepare-only
 done
 ```
 
@@ -97,7 +97,7 @@ python -m research.human_priors.gate "$STUDY/smoke" 2
 python -m research.human_priors.gate "$STUDY/pilot" 2000
 ```
 
-The pilot is separate. Core starts from scratch for each seed and saves
+The pilot is separate. By default core starts from scratch for each seed and saves
 every 1,000 updates plus updates 0 and 40,691. Each update covers 3,072 × 16
 transitions. The first whole rollout at or above 2B ends at 2,000,044,032.
 The final performance window covers 11 updates. Each run records protocol.json,
@@ -108,6 +108,34 @@ full float32 matrix multiplication. Compilation is disabled across arms.
 Timing starts after simulator construction and the initial checkpoint.
 Training completion markers do not imply full-episode scoring.
 
+
+### Reproduce the E021 training protocol
+
+Use a fresh study directory, the [pinned Allegro inputs](HANDOFF.md) and
+the same simulator installation. Set these variables **before** preparing
+the two templates and keep them exported through all three stages.
+
+```bash
+export HAND=allegro CORE_UPDATES=10000 SCHEDULE_UPDATES=20360
+```
+
+This stops core training at 491,520,000 transitions. The actor learning rate
+decays toward its floor over 20,360 updates. The smoke and pilot stages
+stop after 2 and 2,000 updates on that same schedule. For a direct invocation
+of a single fresh run, specify the horizon on the command line too. The
+launcher controls `max_iterations` even when the template has its own value.
+
+```bash
+python -m research.human_priors.launch "$STUDY/joint_absolute/launch.json" \
+  "$STUDY/core/101/DP" DP 101 10000 --schedule-updates 20360 \
+  --hand allegro --paired "$STUDY/paired.npz" --ema "$STUDY/ema.pt"
+```
+
+Use either the staged workflow below or a direct invocation per trial.
+Verify `updates`, `schedule_updates` and `max_iterations` in `protocol.json`.
+Unset `CORE_UPDATES` and `SCHEDULE_UPDATES` to restore the 40,691-update
+defaults. See the [reproduction audit](../../docs/experiments/human-priors/reproduction.md)
+for the checks against the original runs.
 
 ## Running and tracking
 

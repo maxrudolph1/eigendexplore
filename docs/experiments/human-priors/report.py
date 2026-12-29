@@ -26,16 +26,23 @@ def export(root):
         for seed in SEEDS:
             folder = root / "core" / str(seed) / arm
             config = json.loads((folder / "protocol.json").read_text())
-            assert (config["seed"], config["arm"], config["updates"]) == (seed, arm, 10000)
+            schedule = [x for x in config["command"] if x.startswith("max_iterations=")]
+            if ((config["seed"], config["arm"], config["updates"]) != (seed, arm, 10000)
+                    or config["identity"]["study"]["hand"] != "allegro"
+                    or config["identity"]["num_envs"] != 3072 or config.get("resume")
+                    or config["replica_step"] != 88000 or schedule != ["max_iterations=20360"]):
+                raise ValueError(f"Expected a fresh E021 trial with the original decay horizon in {folder}")
             assert int((folder / "complete").read_text()) == 10000
             rows = read_rows(folder / "performance.jsonl")
             assert [r["environment_steps"] for r in rows] == list(range(983040, 491520001, 983040))
             times = {r["update"]: r["seconds"] for r in read_rows(folder / "progress.jsonl")}
             for end in range(10, 501, 10):
-                batch = rows[end-10:end]
+                batch = [r for r in rows[end-10:end] if r["episodes"]]
+                if not batch:
+                    raise ValueError(f"Mean poses per episode unavailable at update {end*20} in {folder}")
                 weights = [r["episodes"] for r in batch]
                 score = np.average([r["goals_per_episode"] for r in batch], weights=weights)
-                assert 0 <= score <= 30
+                assert 0 <= score <= 50  # Training uses 50, fixed play uses 30.
                 data.append((arm, seed, end*20, sum(weights), score, times[end*20]/3600))
     with (HERE / "training.csv").open("w", newline="") as stream:
         writer = csv.writer(stream, lineterminator="\n")

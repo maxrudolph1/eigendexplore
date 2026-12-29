@@ -11,6 +11,8 @@ p.add_argument('output', type=Path)
 p.add_argument('arm', choices=['IID', 'EigenDExplore', 'P', 'T', 'DP', 'DT'])
 p.add_argument('seed', type=int)
 p.add_argument('updates', type=int)
+p.add_argument('--schedule-updates', type=int, default=40691,
+               help='Linear PPO decay horizon, independent of the stopping update (E021 used 20360)')
 p.add_argument('--resume', type=Path)
 p.add_argument('--hand', choices=['allegro', 'wuji', 'sharpa'], default='allegro')
 p.add_argument('--paired', type=Path, required=True)
@@ -18,6 +20,8 @@ p.add_argument('--ema', type=Path)
 a = p.parse_args()
 if not 0 <= a.seed <= 4294967295 or not 1 <= a.updates <= 40691:
     p.error('Invalid training seed or update budget')
+if a.schedule_updates < a.updates:
+    p.error('The learning-rate schedule must cover the requested updates')
 if a.arm in ('DP', 'DT') and a.ema is None:
     p.error('Conditional priors require --ema')
 a.paired = a.paired.resolve(strict=True)
@@ -30,7 +34,7 @@ method = 'eigendexplore' if a.arm == 'EigenDExplore' else 'joint_absolute'
 if plan['study']['method'] != method or plan['checkpoint'] or plan['init_weights']:
     p.error('Expected a fresh training template for ' + method)
 identity = dict(plan['identity'], seed=a.seed, arm=a.arm)
-overrides = {'seed': a.seed, '+train.params.config.train_dir': root, 'max_iterations': 40691}
+overrides = {'seed': a.seed, '+train.params.config.train_dir': root, 'max_iterations': a.schedule_updates}
 if a.hand != 'allegro':
     corrected = Path(os.environ['HAND_WORK']).resolve()/'corrected-ppo'
     host = corrected/('host-' + a.hand)
@@ -76,7 +80,7 @@ for arg in plan['command'][4:]:
 if a.hand != 'allegro':
     cmd.extend(['task.env.startObjectPoseDY=-0.085', 'task.env.startObjectPoseDZ=0.068'])
 if not any(arg.startswith('max_iterations=') for arg in cmd):
-    cmd.append('max_iterations=40691')
+    cmd.append(f'max_iterations={a.schedule_updates}')
 if a.resume:
     a.resume = a.resume.resolve(strict=True)
     cmd.extend([f'checkpoint={a.resume}', 'task.task.adr.adr_load_from_checkpoint=True'])
@@ -86,7 +90,7 @@ def revision(path):
         return (path/'revision.txt').read_text().strip()
     return subprocess.check_output(['git','-C',str(path),'rev-parse','HEAD'],text=True).strip()
 config = dict(vars(a), command=cmd, repo=revision(repo), dppo=revision(repo/'research/dppo'),
-              identity=identity, schedule_updates=40691, job=env.get('SLURM_JOB_ID'))
+              identity=identity, job=env.get('SLURM_JOB_ID'))
 if (a.paired.parent/'validation.json').exists():
     report = json.loads((a.paired.parent/'validation.json').read_text())
     config.update(replica_step=report['replica_step'], split=report['config']['manifest_sha256'])
@@ -100,5 +104,6 @@ if a.resume:
     config['start_update'] = start
 root.mkdir()
 (root/'protocol.json').write_text(json.dumps(config, default=str, indent=2))
+print(f'PPO stopping update {a.updates}, linear decay horizon {a.schedule_updates}', flush=True)
 os.chdir(root)
 os.execve(cmd[0], cmd, env)
