@@ -24,6 +24,13 @@ uvx --from huggingface_hub hf download maxrudolph/allegro-human-priors \
 
 ## Paired Allegro comparison
 
+**December 30, 2026.** LS6 array `3726313` covers seeds 126–133 in the
+[eight-seed replication](../../docs/experiments/human-priors/replication/README.md).
+Check `squeue -j 3726313` and the [latest handoff](../../docs/agent_logbook.md#a096)
+before assigning work. Keep the [seed 101 diagnostic](../../docs/experiments/human-priors/diagnostics/README.md)
+separate from this cohort. The array uses fresh starts and the frozen prior
+export. It does not require the original A40 run archives.
+
 Check the [December 29 job status](../../docs/agent_logbook.md#a095) and the
 original queue before assigning work to another server. The [paired study](../../docs/experiments/human-priors/decay/README.md)
 stops both DP and IID at 10,000 updates and varies `--schedule-updates` between

@@ -6,6 +6,7 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 
 ## Table of contents
 
+- [A096 — Test the E021 schedule on one A100 and prepare a training replication](#a096)
 - [A095 — Hand off the Allegro comparison and record the Slurm holds](#a095)
 - [A094 — Retire the remaining three-hand jobs and preserve the Allegro comparison](#a094)
 - [A093 — Launch the paired Allegro learning-rate comparison](#a093)
@@ -131,6 +132,24 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 - [DPPO-A003 — Add a standalone evaluation workflow](#dppo-a003)
 - [DPPO-A002 — Simplify pre-training data and support observation history](#dppo-a002)
 - [DPPO-A001 — Release the initial DPPO implementation](#dppo-a001)
+
+<a id="a096"></a>
+
+## A096 — 2026-12-30 08:46:20 -0600 — Test the E021 schedule on one A100 and prepare a training replication
+
+The [overnight Allegro repeat](experiments/human-priors/diagnostics/README.md) favored Diffusion Posture (DP) over IID on seed 101 at update 6,200, with 4.76 versus 2.14 training mean poses per episode.
+
+On main at `c81b837`, reconstructed the committed [E021](experiment_logbook.md#e021) and [E022](experiment_logbook.md#e022) trainers at `b1fa686` and `c955285` with DPPO `fb6c91f`. The main checkout still pins `c205674`. The A40 archives were unavailable here. Read-only tracking histories reproduced all 2,250 stored training windows. DP first overtook IID in the five-seed mean at 4,600 updates in E021 and 17,800 in E022. A separate five-seed A100 archive with a 40,700-update horizon showed a small DP lead at 9,200. The [original comparison](experiments/human-priors/allegro-comparison.md) and [ADR audit](#a092) remain relevant.
+
+Ten single-update GPU probes showed exact agreement in the saved rollout and post-update network and optimizer tensors when the short schedule, simulator inputs and forecast factors were matched. Native diffusion inference varied even under E021 with identical inputs. Disabling cuDNN autotuning only during forecast inference also restored agreement in this test. The training repeat kept all native inference settings. These tests do not identify how much of the historical reversal came from the longer actor schedule.
+
+At 08:46 CST both local processes were active on one allocated A100 under MPS. Shared checkpoints through 6,000 passed frame, finiteness and optimizer-rate checks. Both stop at 10,000. The [training plot](experiments/human-priors/diagnostics/training.png), [data and reproduction commands](experiments/human-priors/diagnostics/README.md#reproduce-the-checks) separate this one seed from the historical cohorts. The CPU sampling and PPO examples passed with an isolated NumPy 2.2.6 override for the VM.
+
+Prepared the [eight-seed replication](experiments/human-priors/replication/README.md) with a 10,000-update training endpoint and separate fixed-play scoring. All 48 commands passed dry runs, all three methods passed two native updates and the fixed-play smoke test completed 1,024 first episodes on a separate checkpoint. At 08:46 CST the array was ready for submission from a login node. Seeds 126–133 avoid the [earlier A40 plan](#a095), whose current queue could not be checked here.
+
+**2026-12-30 10:55 -0600 update.** The user submitted the replication as array `3726313` at 10:40:30 CST. At 10:55 CST, `squeue -j 3726313` and `scontrol show job 3726313` showed tasks 0–7 pending for priority with no start time. The training and evaluation directories were empty. The submission receipt includes a cluster banner before the numeric ID. Use the ID above for queue checks and avoid resubmission.
+
+The separate overnight IID run exited successfully at 10,000 updates with 11.40 training mean poses per episode over the last 200 updates. DP was still training. In the [shared window ending at 7,800](experiments/human-priors/diagnostics/repeat.csv), DP averaged 10.55 versus 6.60 for IID. Compare the final 200 updates when DP finishes. For the new array, check the task logs after startup and run `source ./env.sh && python -B report.py "$OUTPUT"` from the private stage identified in the machine-local notes.
 
 <a id="a095"></a>
 
