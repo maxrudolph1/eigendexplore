@@ -1,5 +1,7 @@
 # Replicating the E021 training advantage on Allegro
 
+**Server handoff, December 31, 2026.** The separate [seed 101 repeat](../diagnostics/README.md#overnight-seed-101) finished with a +2.89 training advantage for DP in mean poses per episode. Keep the original endpoint and eight fresh seeds. [Rebuild the study](#rebuilding-on-a-compatible-installation) on the new server and [check LS6 assignments](#submission-and-monitoring) before dispatch.
+
 **Morning decision, December 30, 2026.** Run a fresh eight-seed comparison under the original [E021](../../../experiment_logbook.md#e021) schedule. Measure the response to the longer [E022](../../../experiment_logbook.md#e022) schedule on the same seeds. The [overnight investigation](../diagnostics/README.md) explains why both a schedule control and identical repeats matter.
 
 ## What would count as replication?
@@ -29,7 +31,9 @@ The [batch script](run.slurm) requests eight one-node tasks on `gpu-a100` with a
 
 ## Submission and monitoring
 
-**December 30, 2026.** Slurm accepted array `3726313` at 10:40:30 CST. Task indices 0–7 correspond to seeds 126–133 in order. At 10:55 CST all eight were pending for priority with no scheduled start and no training or evaluation outputs. The [seed 101 diagnostic](../diagnostics/README.md#independent-a100-runs-and-the-overnight-check) runs separately.
+**December 31, 2026 at 14:16 CST.** All eight LS6 tasks were still pending for priority. Slurm showed no dependency or predicted start. Training and evaluation directories were empty. Every seed remains assigned to LS6 until its task is explicitly withdrawn. Check the queue, accounting and outputs again before moving work. If splitting across servers, use disjoint array indices, keep all six trials of a seed on one server and record the hardware for each seed.
+
+**December 30, 2026.** Slurm accepted array `3726313` at 10:40:30 CST. Task indices 0–7 correspond to seeds 126–133 in order. At 10:55 CST all eight were pending for priority with no scheduled start and no training or evaluation outputs.
 
 Check `squeue -j 3726313` and `scontrol show job 3726313` before taking action. The cluster printed a banner before the numeric ID in `array.id`. Passing the entire receipt to the final queue check can fail after Slurm has accepted the job. Use the numeric ID directly. Do not resubmit this stage.
 
@@ -53,14 +57,54 @@ The [checks](check.py) validate the training protocol, reporting cadence, nonfin
 
 ## Rebuilding on a compatible installation
 
-Use fresh shared study and output directories. Copy this directory's scripts into the study root. Export the training sources from `c81b837` and the DPPO model from `fb6c91f`, with their individual full commit IDs in `revision.txt` at the corresponding roots. Follow the [Allegro handoff](../../../../research/human_priors/HANDOFF.md) for the four frozen prior files and training templates. Use the 1,024-environment Allegro joint-absolute bundle for fixed play. The original A40 run archives are unnecessary.
-
-A private `env.sh` activates the pinned DeXtreme Python, sets `PYTHONPATH` for the frozen source, DPPO and standalone package, and exports absolute paths for the study root (`ROOT`), checkout (`CODE`), host checkout (`HOST`), extension cache (`PRIOR_EXT`), frozen inputs (`PRIORS`), training templates (`PLAN`), scoring bundle (`PLAY_BUNDLE`) and results (`OUTPUT`). Create `logs`, `$OUTPUT/core` and `$OUTPUT/play`. Prepare the plan in the study root and check native training commands without entering the simulator.
+Use a checkout with Git history. Set `ROOT` and `OUTPUT` to fresh absolute directories visible to every worker and `STUDY="$ROOT/inputs"`. Follow [Moving to another server](../../../../research/human_priors/README.md#moving-to-another-server) to initialize the submodule and install DeXtreme (host `aeed298`, patched rl_games, einops and simulator smoke test). Set `INSTALLATION` to its installation JSON. Start in the repository root with Bash. These exports pin the trainer and DPPO without changing the working tree.
 
 ```bash
+set -eo pipefail
+umask 077
+: "${ROOT:?set ROOT first}" "${OUTPUT:?set OUTPUT first}"
+SRC=docs/experiments/human-priors/replication
+mkdir -p "$ROOT"/{logs,code/research/dppo,inputs} "$OUTPUT"/{core,play}
+cp "$SRC"/*.{py,sh,slurm} "$ROOT/"
+git archive c81b837 research/human_priors research/ls6/performance.py \
+  research/dextreme_hands/{play_env,score}.py research/diffusion_bc/policy.py \
+  packages/eigendexplore/src src/action_bench/presets/dextreme.yaml | tar -x -C "$ROOT/code"
+git rev-parse c81b837 > "$ROOT/code/revision.txt"
+git -C research/dppo archive fb6c91f model | tar -x -C "$ROOT/code/research/dppo"
+git -C research/dppo rev-parse fb6c91f > "$ROOT/code/research/dppo/revision.txt"
+export STUDY="$ROOT/inputs" HAND=allegro CORE_UPDATES=10000 SCHEDULE_UPDATES=20360
+```
+
+Download the [four frozen prior files](../../../../research/human_priors/HANDOFF.md#frozen-inputs-and-general-training-setup) into `$STUDY` at the specified revision. Training starts from scratch without the A40 archives. Generate new plans with the modern action-bench environment because the launch files embed local paths. Scoring all three mean actors uses a single joint-absolute bundle.
+
+```bash
+for method in joint_absolute eigendexplore; do
+  action-bench config --benchmark dextreme --hand allegro --method "$method" > "$STUDY/$method.yaml"
+  action-bench run "$STUDY/$method.yaml" --installation "$INSTALLATION" \
+    --output "$STUDY/$method" --seed 101 --gpu 0 --num-envs 3072 --max-epochs "$SCHEDULE_UPDATES" --prepare-only
+done
+action-bench run "$STUDY/joint_absolute.yaml" --installation "$INSTALLATION" \
+  --output "$ROOT/play-plan" --seed 101 --gpu 0 --num-envs 1024 --max-epochs "$SCHEDULE_UPDATES" --prepare-only
+```
+
+Create a private `$ROOT/env.sh` that activates the DeXtreme host Python, exports `ROOT`, `OUTPUT`, `HOST` (the simulator checkout) and `PRIOR_EXT` (a writable extension cache) as absolute paths, then sets the following variables. Every worker must be able to source it from a clean shell.
+
+```bash
+export CODE="$ROOT/code" PLAN="$ROOT/inputs" PRIORS="$ROOT/inputs"
+export PLAY_BUNDLE="$ROOT/play-plan/bundle"
+export PYTHONPATH="$CODE:$CODE/research/dppo:$CODE/packages/eigendexplore/src"
+unset EIGENDEXPLORE_SETTINGS ACTION_BENCH_BUNDLE ACTION_BENCH_STUDY PPO_TASK_CONFIG FIXED_PLAY REPLAY_FROM FORECAST_MODE
+```
+
+From the new study root, check all 48 native commands without entering the simulator.
+
+```bash
+cd "$ROOT"
 source ./env.sh
 python -B plan.py > plan.tsv
 CUDA_VISIBLE_DEVICES="" python -B verify_plan.py
 ```
 
-The [dry run](verify_plan.py) intercepts each native exec, checks identities, schedule, paths, GPU selection and within-seed command equivalence. Run two real updates for each short-schedule arm in separate smoke directories and a full fixed-play batch on a trusted trained checkpoint. Use `check.training(..., stop=2)`, `check.compare_start(...)` and `check.play_batch(...)` before recording the results in `preflight.passed`. The single-GPU preflight does not test scheduling or concurrent execution on a full three-GPU node.
+The [dry run](verify_plan.py) checks identities, schedules, paths, GPU selection and within-seed command equivalence. Before dispatch, repeat the two-update smoke test on the new hardware using each short-schedule arm with seed 126 in separate smoke directories. Verify them with `check.training(..., stop=2)` and `check.compare_start(...)`. Run one full fixed-play batch with seed 303 using the [scoring command](trial.sh) and verify it with `check.play_batch`. A fresh two-update checkpoint works for this mechanical check with `update-2.pth`, 98,304 transitions and `n=2`. Record the results in a new `preflight.passed`. Keep all smoke outputs outside the trial directories.
+
+**Scheduler settings are specific to LS6.** Adapt the account, partition, GPU requests and array indices in the local copies of [submit.sh](submit.sh) and [run.slurm](run.slurm) to the destination and the seeds assigned there. The supplied scripts expect exactly three GPUs numbered 0–2 per node. [trial.sh](trial.sh) sets `CUDA_VISIBLE_DEVICES` directly and reads `SLURM_JOB_ID` and `SLURM_SUBMIT_DIR`. Respect the destination's GPU mapping. Preserve the wave order, trial labels, per-trial validation and six-way initialization check when adapting the launcher. The [report](report.py) requires the verification markers written by both scripts.

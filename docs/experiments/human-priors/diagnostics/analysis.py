@@ -30,7 +30,8 @@ def curves():
             series = data.setdefault(key, {})
             assert int(r["episodes"]) > 0 and int(r["update"]) == (len(series) + 1) * 200
             series[int(r["update"])] = float(r["goals_per_episode"])
-    assert data["Repeat", "DP", 101].keys() == data["Repeat", "IID", 101].keys()
+    for arm in ("DP", "IID"):
+        assert set(data["Repeat", arm, 101]) == set(range(200, 10001, 200))
     return data
 
 
@@ -106,14 +107,25 @@ def main():
             adjusted.append(v)
         print("Adjusted margin", round(mean(adjusted[0]) - mean(adjusted[1]), 4))
 
-    end = max(data["Repeat", "DP", 101])
     print("Seed 101 alone. Separate training mean poses per episode for DP and IID")
-    for n in sorted({2000, 4000, 6000, 8000, 10000, end}):
-        if n > end:
-            continue
+    for n in (2000, 4000, 6000, 6200, 7800, 8000, 10000):
         for study in ("E021", "E022", "Repeat"):
             a, b = [data[study, m, 101][n] for m in ("DP", "IID")]
             print(study, n, f"{a:.6f} {b:.6f} {a - b:+.6f}")
+
+    print("A100 repeat. Episode-weighted training means over the final updates, DP then IID")
+    repeat = read("repeat.csv")
+    for width in (200, 1000, 2000):
+        scores = []
+        for arm in ("DP", "IID"):
+            rows = [r for r in repeat if r["arm"] == arm and int(r["update"]) > 10000 - width]
+            assert len(rows) == width // 200
+            episodes = sum(int(r["episodes"]) for r in rows)
+            scores.append(
+                sum(int(r["episodes"]) * float(r["goals_per_episode"]) for r in rows) / episodes
+            )
+        a, b = scores
+        print(width, f"{a:.6f} {b:.6f} {a - b:+.6f}")
 
 
 if __name__ == "__main__":

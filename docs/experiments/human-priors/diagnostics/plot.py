@@ -42,10 +42,57 @@ def legend(fig, y, items):
     )
 
 
+def seed101(data):
+    """Compare the same training seed at the original 10,000-update stop."""
+    fig, axes = plt.subplots(1, 3, figsize=(12.8, 5.25), facecolor="white")
+    fig.subplots_adjust(left=0.064, right=0.976, bottom=0.215, top=0.714, wspace=0.18)
+    fig.text(0.055, 0.913, "Allegro training on seed 101", weight="bold", size=20)
+    fig.text(
+        0.055,
+        0.854,
+        "Each point pools all completed episodes in a 200-update window, including episodes with zero poses.",
+        size=10.5,
+        color=MUTED,
+    )
+    legend(fig, 0.96, [("Diffusion Posture", DP, "-"), ("IID", IID, "-")])
+    settings = [
+        ("E021", "E021  ·  A40", 20360),
+        ("E022", "E022  ·  A40", 40691),
+        ("Repeat", "Overnight repeat  ·  A100", 20360),
+    ]
+    x = range(200, 10001, 200)
+    for ax, (study, name, horizon) in zip(axes, settings):
+        style(ax)
+        ax.text(0, 1.15, name, transform=ax.transAxes, weight="bold", size=13)
+        ax.text(0, 1.06, f"{horizon:,}-update decay", transform=ax.transAxes, size=10, color=MUTED)
+        ax.set_xlim(0, 12500)
+        ax.set_ylim(-0.2, 16.25)
+        ax.set_xticks([0, 2500, 5000, 7500, 10000])
+        ax.set_yticks([0, 4, 8, 12, 16])
+        for arm, color in [("DP", DP), ("IID", IID)]:
+            y = [data[study, arm, 101][u] for u in x]
+            ax.plot(x, y, lw=2.4, color=color)
+            ax.scatter([10000], [y[-1]], s=24, color=color)
+            ax.text(10400, y[-1], f"{y[-1]:.2f}", color=color, va="center", weight="bold", size=10.5)
+        margin = data[study, "DP", 101][10000] - data[study, "IID", 101][10000]
+        ax.text(
+            0,
+            -0.31,
+            f"DP minus IID at 10,000   {margin:+.2f}",
+            transform=ax.transAxes,
+            weight="bold",
+            size=10.5,
+        )
+    axes[0].set_ylabel("Mean poses per episode", color=INK, labelpad=6)
+    fig.savefig(HERE / "seed101.png", dpi=135)
+    plt.close(fig)
+
+
 def plot():
     data = curves()
     end = max(data["Repeat", "DP", 101])
     plt.rcParams.update({"font.family": "DejaVu Sans", "text.color": INK})
+    seed101(data)
     fig = plt.figure(figsize=(12, 8.6), facecolor="white")
     fig.text(0.073, 0.952, "Allegro training at the same update", fontsize=20, weight="bold")
     fig.text(

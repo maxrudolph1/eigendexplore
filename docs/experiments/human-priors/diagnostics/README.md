@@ -1,5 +1,7 @@
 # Why E021 and E022 disagree on Allegro
 
+**December 31, 2026.** On seed 101, the A100 repeat recovered E021’s training ranking at 10,000 updates. Diffusion Posture (DP) averaged **14.29 mean poses per episode** over the last 200 updates, ahead of IID at **11.40**. The margin on this seed was +5.13 in E021, −11.80 in E022 and +2.89 in the [completed repeat](#overnight-seed-101). We selected this seed for its large historical swing and an available pilot. The [eight fresh seeds](../replication/README.md) will test whether the advantage generalizes.
+
 **December 30, 2026.** Extending E022’s budget also changed the actor learning rate at the original stop. We observed substantial variation with the schedule held fixed. The evidence does not establish that either one caused the entire reversal. The [submitted eight-seed replication](../replication/README.md) restores E021’s 20,360-update decay, stops at 10,000 updates and includes a longer-schedule control and same-seed repeats.
 
 ## What changed at the original stop
@@ -41,7 +43,11 @@ The [independent A100 archive](independent.csv) contains all six methods on seed
 
 At 9,200 the independent margin was +0.18 [−4.96, +5.32] mean poses per episode. The independent DP mean led IID in every window from 4,000 through 9,200 even with a long horizon. Hardware, seeds, code and concurrency differ across the A40 and A100 studies. Only comparisons within a row are paired. At 2,000 DP trailed IID on every seed in all three cohorts, even in E021. Early scores are a poor stopping rule for this question.
 
-**Overnight seed 101.** Both fresh runs started on a single A100 with the E021 trainer and schedule. At 10:55 CST the [last shared 200-update window](repeat.csv) ended at 7,800. The table compares only seed 101 at matched updates. All scores are training mean poses per episode.
+## Overnight seed 101
+
+![Seed 101 training curves through 10,000 updates. DP finishes ahead of IID in E021 and the A100 repeat, while IID leads in E022.](seed101.png)
+
+Both fresh runs shared one A100 and used the E021 trainer and 20,360-update decay. Both finished above their E021 counterparts. IID improved more than DP relative to E021, narrowing the lead. The table compares [200-update windows](repeat.csv) on seed 101 alone. All scores are training mean poses per episode.
 
 | Update | E021 DP | E021 IID | E022 DP | E022 IID | A100 repeat DP | A100 repeat IID |
 |---|---:|---:|---:|---:|---:|---:|
@@ -50,12 +56,14 @@ At 9,200 the independent margin was +0.18 [−4.96, +5.32] mean poses per episod
 | 6,000 | 1.356 | 1.488 | 0.071 | 8.103 | 4.304 | 1.926 |
 | 6,200 | 1.417 | 1.548 | 0.090 | 8.159 | 4.762 | 2.136 |
 | 7,800 | 4.207 | 3.450 | 0.495 | 12.792 | 10.550 | 6.604 |
+| 8,000 | 4.148 | 3.434 | 0.613 | 12.277 | 11.762 | 7.568 |
+| 10,000 | 11.361 | 6.231 | 2.694 | 14.494 | 14.295 | 11.402 |
 
-The fresh DP margin was +2.63 at 6,200 and **+3.95 mean poses per episode at 7,800** (10,065 completed DP episodes and 12,472 IID episodes in the latter window). DP first sustained one mean pose per episode at 5,000 updates and IID at 5,400. The repeat reached that DP threshold 800 updates earlier than E021 seed 101 and 3,800 earlier than E022 seed 101. This single seed had a large historical change and an existing pilot for comparison. Its interim result cannot establish the five-seed result or the final ranking.
+**Interim comparison, December 30 at 10:55 CST.** The fresh DP margin was +2.63 at 6,200 and +3.95 mean poses per episode at 7,800, the last shared window then available. DP first sustained one mean pose per episode at 5,000 updates and IID at 5,400. The repeat reached that DP threshold 800 updates earlier than E021 seed 101 and 3,800 earlier than E022 seed 101.
 
-**Training endpoint.** IID exited successfully at 10:33 CST. Over updates 9,801–10,000 it averaged 11.40 mean poses per episode across 9,390 completed episodes. DP was still training, so its final score and the paired 10,000-update margin were unavailable. The seed 101 runs are separate from the submitted array.
+**Completed training, verified December 31.** Both runs exited successfully on December 30, IID at 10:33 CST and DP at 13:09 CST. The +2.89 margin over updates 9,801–10,000 includes 8,624 completed DP episodes and 9,390 IID episodes. The lead also holds over the final 1,000 and 2,000 updates, with episode-weighted margins of +3.17 and +3.30 mean poses per episode. We did no fixed-play evaluation on this pair. The repeat cannot isolate the schedule effect or establish the ranking across seeds.
 
-Both runs used 3,072 environments and 16 ticks per update. All shared 1,000-update checkpoints through 7,000 had the expected frame counts, finite actor weights, the original actor rate and the constant critic rate. The logged covariance fallback fraction was zero. Both runs have a hard stop at 10,000 updates and no automatic upload.
+Both runs used 3,072 environments and 16 ticks per update, ending at 491,520,000 transitions each. All 1,000-update checkpoints through 10,000 had the expected frame counts, finite actor weights, the original actor rate and the constant critic rate. The logged covariance fallback fraction was zero.
 
 The [earlier A100 pilot and this repeat](paired.csv) used identical resolved training configurations except for output paths. Initial actor, critic and optimizer states matched for each method. At update 2,000 the pilot averaged 0.00168 DP versus 0.00715 IID and the repeat 0.00573 versus 0.00149 training mean poses per episode. Both were near zero. On the same 3,072 initial observations, clipped mean commands differed by RMS 0 at initialization, then 0.92 for DP and 1.12 for IID by 2,000 on the normalized [−1, 1] scale. Variation under a fixed schedule affects both methods.
 
@@ -79,7 +87,7 @@ The [tensor comparison](updates.csv) found exact agreement in the saved rollout,
 
 ## Reproduce the checks
 
-From this directory, use Python 3 to recalculate the paired estimates and Python with Matplotlib to render the figure. These use only the checked-in aggregate tables.
+From this directory, use Python 3 to recalculate the paired estimates and Python with Matplotlib to render both figures. These use only the checked-in aggregate tables.
 
 ```bash
 python3 -B analysis.py
@@ -91,8 +99,8 @@ To rebuild from trusted private sources, set `D` to this directory, `CACHE` to a
 ```bash
 python3 -B "$D/history.py" "$CACHE" "$OUT/history.csv" --download
 python3 -B "$D/windows.py" "$LONG" > "$OUT/independent.csv"
-python3 -B "$D/windows.py" "$AUDIT/replication" --repeat-stop 7800 > "$OUT/repeat.csv"
-CUDA_VISIBLE_DEVICES="" python -B "$D/paired.py" "$PILOT" "$AUDIT" 7000 > "$OUT/paired.csv"
+python3 -B "$D/windows.py" "$AUDIT/replication" --repeat-stop 10000 > "$OUT/repeat.csv"
+CUDA_VISIBLE_DEVICES="" python -B "$D/paired.py" "$PILOT" "$AUDIT" 10000 > "$OUT/paired.csv"
 CUDA_VISIBLE_DEVICES="" python -B "$D/trace.py" "$AUDIT" > "$OUT/trace.csv"
 CUDA_VISIBLE_DEVICES="" python -B "$D/compare_updates.py" "$AUDIT" repeat-old old-native \
   same-input-short same-input-long current-recorded new-recorded current-heuristic new-heuristic > "$OUT/updates.csv"

@@ -1,5 +1,26 @@
 # Run Allegro PPO on another server
 
+## Expanded replication on a new server
+
+**December 31, 2026.** The [completed seed 101 check](../../docs/experiments/human-priors/diagnostics/README.md#overnight-seed-101)
+recovered the E021 training ranking at update 10,000. Diffusion Posture averaged
+14.29 mean poses per episode and IID averaged 11.40. This diagnostic stays
+outside the eight-seed comparison.
+
+1. **Check assignments before launching.** LS6 array `3726313` still covered
+   all eight seeds (126–133) at the [last check](../../docs/agent_logbook.md#a097).
+   Check `squeue -j 3726313`, accounting and existing outputs on LS6. A pending
+   task can start at any time. Move only seeds whose LS6 tasks have been
+   taken out of the queue and have no completed or active work.
+2. Follow [Rebuilding on a compatible installation](../../docs/experiments/human-priors/replication/README.md#rebuilding-on-a-compatible-installation)
+   for the exact code exports, local templates and checks. Use the download
+   below with `STUDY="$ROOT/inputs"`. No original A40 archives are needed.
+3. Use the [48-trial plan](../../docs/experiments/human-priors/replication/plan.py)
+   for this comparison. Keep all six trials per seed together. The general
+   `stage.sh` sweep and the earlier A40 study use different assignments.
+
+## Frozen inputs and general training setup
+
 Reuse the [private human priors](https://huggingface.co/maxrudolph/allegro-human-priors).
 The four files include the selected 88k U-Net EMA and paired PCA factors.
 Skip human-data preparation and diffusion pretraining. PPO starts from scratch.
@@ -24,14 +45,7 @@ uvx --from huggingface_hub hf download maxrudolph/allegro-human-priors \
 
 ## Paired Allegro comparison
 
-**December 30, 2026.** LS6 array `3726313` covers seeds 126–133 in the
-[eight-seed replication](../../docs/experiments/human-priors/replication/README.md).
-Check `squeue -j 3726313` and the [latest handoff](../../docs/agent_logbook.md#a096)
-before assigning work. Keep the [seed 101 diagnostic](../../docs/experiments/human-priors/diagnostics/README.md)
-separate from this cohort. The array uses fresh starts and the frozen prior
-export. It does not require the original A40 run archives.
-
-Check the [December 29 job status](../../docs/agent_logbook.md#a095) and the
+For the earlier A40 study, check the [December 29 job status](../../docs/agent_logbook.md#a095) and the
 original queue before assigning work to another server. The [paired study](../../docs/experiments/human-priors/decay/README.md)
 stops both DP and IID at 10,000 updates and varies `--schedule-updates` between
 20,360 and 40,691. Each seed, arm and horizon needs its own output directory.

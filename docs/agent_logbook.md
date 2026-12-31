@@ -6,6 +6,7 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 
 ## Table of contents
 
+- [A097 — Verify the completed Allegro repeat and prepare the eight-seed handoff](#a097)
 - [A096 — Test the E021 schedule on one A100 and prepare a training replication](#a096)
 - [A095 — Hand off the Allegro comparison and record the Slurm holds](#a095)
 - [A094 — Retire the remaining three-hand jobs and preserve the Allegro comparison](#a094)
@@ -132,6 +133,20 @@ Imported DPPO entries retain their original numbers with a `DPPO-` prefix. DPPO-
 - [DPPO-A003 — Add a standalone evaluation workflow](#dppo-a003)
 - [DPPO-A002 — Simplify pre-training data and support observation history](#dppo-a002)
 - [DPPO-A001 — Release the initial DPPO implementation](#dppo-a001)
+
+<a id="a097"></a>
+
+## A097 — 2026-12-31 14:17:43 -0600 — Verify the completed Allegro repeat and prepare the eight-seed handoff
+
+The [completed seed 101 repeat](experiments/human-priors/diagnostics/README.md#overnight-seed-101) recovered [E021](experiment_logbook.md#e021)’s training ranking at update 10,000, with 14.29 mean poses per episode for Diffusion Posture (DP) and 11.40 for IID.
+
+Following [A096](#a096), verified both successful exits, rebuilt all 100 [training windows](experiments/human-priors/diagnostics/repeat.csv) and checked every 1,000-update checkpoint through 10,000 for frame count, finite actor weights and optimizer rates. Both runs used one shared A100, 3,072 environments each, 16 ticks per update and the original 20,360-update decay. The final 200 updates included 8,624 completed DP episodes and 9,390 IID episodes. Weighting `goals_per_episode` by completions, including zero-pose episodes, gave a +2.89 margin. The [matched curves](experiments/human-priors/diagnostics/seed101.png) show +5.13 for E021 and −11.80 for [E022](experiment_logbook.md#e022) on this seed. This selected pair cannot establish a schedule effect or an average advantage across fresh seeds. No fixed-play evaluation was run on the pair.
+
+From the [diagnostics directory](experiments/human-priors/diagnostics/README.md#reproduce-the-checks), run `python3 -B analysis.py` and `MPLBACKEND=Agg python3 -B plot.py` to reproduce the estimates and both figures. The [new-server handoff](../research/human_priors/HANDOFF.md#expanded-replication-on-a-new-server) links the [eight-seed plan and rebuild commands](experiments/human-priors/replication/README.md#rebuilding-on-a-compatible-installation).
+
+On LS6, an isolated export of `c81b837` and DPPO `fb6c91f` matched the submitted source, scripts and plan. Prepared both training templates and the scoring bundle from scratch using the local NumPy override described in [A096](#a096). The three bundle manifests matched. The training plans agreed after accounting for directory names and the shell search path. All 48 commands passed `CUDA_VISIBLE_DEVICES="" python -B verify_plan.py` with both the submitted and rebuilt templates.
+
+**Before dispatch.** At 14:16 CST, `squeue -j 3726313` and `scontrol show job 3726313` showed tasks 0–7 pending for priority, eligible with no dependency or predicted start. Both output directories were empty. No task was moved, cancelled or launched. Recheck LS6 queue, accounting and outputs before assigning seeds 126–133 elsewhere. Keep the six trials for each seed together. The destination still needs local scheduler settings and real training and fixed-play smoke tests.
 
 <a id="a096"></a>
 
